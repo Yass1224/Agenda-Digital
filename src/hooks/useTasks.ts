@@ -91,8 +91,8 @@ export function useTasks(userId: string) {
   function moveTaskToToday(taskId: number) {
     setTasks((currentTasks) =>
       currentTasks.map((task) =>
-        task.id === taskId ? { ...task, scheduledDate: todayDate } : task
-      )
+        task.id === taskId ? { ...task, scheduledDate: todayDate } : task,
+      ),
     );
   }
 
@@ -109,8 +109,8 @@ export function useTasks(userId: string) {
   function toggleTaskCompleted(taskId: number) {
     setTasks((currentTasks) =>
       currentTasks.map((task) =>
-        task.id === taskId ? { ...task, completed: !task.completed } : task
-      )
+        task.id === taskId ? { ...task, completed: !task.completed } : task,
+      ),
     );
   }
 
