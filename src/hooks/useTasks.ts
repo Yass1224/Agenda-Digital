@@ -1,11 +1,58 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AvailabilityProfile } from '../types/availabilityProfile';
 import type { Task } from '../types/task';
+import { loadTasks, saveTasks } from '../services/taskStorage';
 import { organizeTasks, reorganizeTasks, timeToMinutes } from '../utils/daySchedule';
 
-export function useTasks() {
+export function useTasks(userId: string) {
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [syncError, setSyncError] = useState('');
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [hasLoaded, setHasLoaded] = useState(false);
+  const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const todayDate = getLocalDateKey(new Date());
+
+  useEffect(() => {
+    let isActive = true;
+
+    loadTasks(userId)
+      .then((savedTasks) => {
+        if (isActive) {
+          setTasks(savedTasks);
+          setHasLoaded(true);
+        }
+      })
+      .catch((error: unknown) => {
+        if (isActive) setLoadError(getErrorMessage(error));
+      })
+      .finally(() => {
+        if (isActive) setIsLoading(false);
+      });
+
+    return () => {
+      isActive = false;
+    };
+  }, [userId, loadAttempt]);
+
+  useEffect(() => {
+    if (!hasLoaded) return;
+    let isActive = true;
+    const tasksToSave = tasks;
+    saveQueue.current = saveQueue.current
+      .then(() => saveTasks(userId, tasksToSave))
+      .then(() => {
+        if (isActive) setSyncError('');
+      })
+      .catch((error: unknown) => {
+        if (isActive) setSyncError(getErrorMessage(error));
+      });
+
+    return () => {
+      isActive = false;
+    };
+  }, [hasLoaded, tasks, userId]);
 
   const pendingTasks = tasks.filter(
     (task) => !task.completed && task.scheduledDate !== todayDate
@@ -22,10 +69,13 @@ export function useTasks() {
     const requestedDuration = Number.parseInt(duration, 10);
     const durationMinutes = requestedDuration > 0 ? requestedDuration : 30;
 
-    setTasks((currentTasks) => [
-      ...currentTasks,
-      { id: Date.now(), title: trimmedTitle, durationMinutes, completed: false },
-    ]);
+    setTasks((currentTasks) => {
+      const id = currentTasks.reduce(
+        (nextId, task) => Math.max(nextId, task.id + 1),
+        Date.now(),
+      );
+      return [...currentTasks, { id, title: trimmedTitle, durationMinutes, completed: false }];
+    });
   }
 
   function moveTaskToToday(taskId: number) {
@@ -114,6 +164,15 @@ export function useTasks() {
     pendingTasks,
     todayTasks,
     completedTasks,
+    isLoading,
+    loadError,
+    syncError,
+    retryLoad: () => {
+      setIsLoading(true);
+      setLoadError('');
+      setHasLoaded(false);
+      setLoadAttempt((attempt) => attempt + 1);
+    },
     addTask,
     moveTaskToToday,
     returnTaskToPending,
@@ -121,6 +180,10 @@ export function useTasks() {
     organizeToday,
     extendTodayTask,
   };
+}
+
+function getErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : 'Ocurrió un error inesperado.';
 }
 
 function getLocalDateKey(date: Date): string {
