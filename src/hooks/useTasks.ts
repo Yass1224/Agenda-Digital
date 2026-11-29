@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AvailabilityProfile } from '../types/availabilityProfile';
 import type { Task } from '../types/task';
 import { loadTasks, saveTasks } from '../services/taskStorage';
@@ -59,13 +59,18 @@ export function useTasks(userId: string) {
     };
   }, [hasLoaded, tasks, userId]);
 
-  const pendingTasks = tasks.filter(
-    (task) => !task.completed && task.scheduledDate !== todayDate
+  const pendingTasks = useMemo(
+    () => tasks.filter((task) => !task.completed && task.scheduledDate !== todayDate),
+    [tasks, todayDate],
   );
-  const todayTasks = tasks.filter(
-    (task) => !task.completed && task.scheduledDate === todayDate
+  const todayTasks = useMemo(
+    () => tasks.filter((task) => !task.completed && task.scheduledDate === todayDate),
+    [tasks, todayDate],
   );
-  const completedTasks = tasks.filter((task) => task.completed);
+  const completedTasks = useMemo(
+    () => tasks.filter((task) => task.completed),
+    [tasks],
+  );
 
   function addTask(title: string, duration: string) {
     const trimmedTitle = title.trim();

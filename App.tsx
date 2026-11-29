@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { AvailabilityProfileForm } from './src/components/profile/AvailabilityProfileForm';
 import { AuthenticationScreen } from './src/components/auth/AuthenticationScreen';
+import { useTaskReminders } from './src/hooks/useTaskReminders';
 import { TaskComposer } from './src/components/tasks/TaskComposer';
 import { TaskList } from './src/components/tasks/TaskList';
 import { TodayAgenda } from './src/components/tasks/TodayAgenda';
@@ -91,6 +92,11 @@ function AgendaWorkspace({ userId, userEmail, onSignOut }: AgendaWorkspaceProps)
     saveProfile,
   } = useAvailabilityProfile(userId);
   const nativeCalendar = useNativeCalendar(userId);
+  const taskReminders = useTaskReminders(
+    userId,
+    todayTasks,
+    !areTasksLoading && !tasksLoadError,
+  );
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [showSavedMessage, setShowSavedMessage] = useState(false);
   const [activeScreen, setActiveScreen] = useState<'pending' | 'today'>('pending');
@@ -316,6 +322,14 @@ function AgendaWorkspace({ userId, userEmail, onSignOut }: AgendaWorkspaceProps)
             calendarSyncError={nativeCalendar.error}
             onToggleCalendarSync={nativeCalendar.setCalendarSyncEnabled}
             onRefreshCalendar={nativeCalendar.refreshCalendarEvents}
+            remindersEnabled={taskReminders.enabled}
+            reminderTiming={taskReminders.timing}
+            reminderCustomMinutes={taskReminders.customMinutes}
+            remindersLoading={taskReminders.isLoading}
+            remindersSaving={taskReminders.isSaving}
+            remindersError={taskReminders.error}
+            onToggleReminders={taskReminders.setRemindersEnabled}
+            onSaveReminderTiming={taskReminders.saveReminderTiming}
           />
         )}
       </KeyboardAvoidingView>
