@@ -2,7 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import type { AvailabilityProfile } from '../types/availabilityProfile';
 import type { Task } from '../types/task';
 import { loadTasks, saveTasks } from '../services/taskStorage';
-import { organizeTasks, reorganizeTasks, timeToMinutes } from '../utils/daySchedule';
+import {
+  organizeTasks,
+  reorganizeTasks,
+  timeToMinutes,
+  type CalendarScheduleBlock,
+} from '../utils/daySchedule';
 
 export function useTasks(userId: string) {
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -104,8 +109,11 @@ export function useTasks(userId: string) {
     );
   }
 
-  function organizeToday(profile: AvailabilityProfile) {
-    const result = organizeTasks(todayTasks, profile);
+  function organizeToday(
+    profile: AvailabilityProfile,
+    calendarBlocks: CalendarScheduleBlock[] = [],
+  ) {
+    const result = organizeTasks(todayTasks, profile, calendarBlocks);
     const scheduledTasksById = new Map(result.tasks.map((task) => [task.id, task]));
     setTasks((currentTasks) =>
       currentTasks.map((task) => scheduledTasksById.get(task.id) ?? task),
@@ -117,6 +125,7 @@ export function useTasks(userId: string) {
     taskId: number,
     additionalMinutes: number,
     profile: AvailabilityProfile,
+    calendarBlocks: CalendarScheduleBlock[] = [],
   ) {
     const now = new Date();
     const currentMinute = now.getHours() * 60 + now.getMinutes();
@@ -145,7 +154,7 @@ export function useTasks(userId: string) {
         ? { ...task, durationMinutes: task.durationMinutes + additionalMinutes }
         : task,
     );
-    const result = reorganizeTasks(tasksToReschedule, profile, startMinute);
+    const result = reorganizeTasks(tasksToReschedule, profile, startMinute, calendarBlocks);
     const scheduledTasksById = new Map(result.tasks.map((task) => [task.id, task]));
     setTasks((currentTasks) =>
       currentTasks.map((task) => {

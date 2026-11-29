@@ -1,12 +1,22 @@
 import type { AvailabilityProfile } from '../types/availabilityProfile';
+import type { NativeCalendarEvent } from '../types/nativeCalendarEvent';
 import type { Task } from '../types/task';
 
 export type ScheduleBlock = {
   label: string;
   startMinute: number;
   endMinute: number;
-  kind: 'fixed' | 'task';
+  kind: 'fixed' | 'task' | 'calendar';
   taskId?: number;
+  calendarEventId?: string;
+};
+
+export type CalendarScheduleBlock = {
+  label: string;
+  startMinute: number;
+  endMinute: number;
+  kind: 'calendar';
+  calendarEventId: string;
 };
 
 type MinuteRange = {
@@ -40,43 +50,66 @@ export function getFixedScheduleBlocks(profile: AvailabilityProfile): ScheduleBl
   });
 }
 
-export function getAvailableMinutes(tasks: Task[], profile: AvailabilityProfile): number {
-  const fixedMinutes = mergeRanges(
-    getFixedScheduleBlocks(profile).map(({ startMinute, endMinute }) => ({
+export function getCalendarScheduleBlocks(
+  events: NativeCalendarEvent[],
+): CalendarScheduleBlock[] {
+  return events.map((event) => ({
+    label: event.title,
+    startMinute: event.startMinute,
+    endMinute: event.endMinute,
+    kind: 'calendar',
+    calendarEventId: event.id,
+  }));
+}
+
+export function getAvailableMinutes(
+  tasks: Task[],
+  profile: AvailabilityProfile,
+  calendarBlocks: CalendarScheduleBlock[] = [],
+): number {
+  const occupiedMinutes = mergeRanges([
+    ...getFixedScheduleBlocks(profile).map(({ startMinute, endMinute }) => ({
       startMinute,
       endMinute,
     })),
-  ).reduce((total, range) => total + range.endMinute - range.startMinute, 0);
+    ...calendarBlocks.map(({ startMinute, endMinute }) => ({
+      startMinute,
+      endMinute,
+    })),
+  ]).reduce((total, range) => total + range.endMinute - range.startMinute, 0);
   const taskMinutes = tasks.reduce((total, task) => total + task.durationMinutes, 0);
 
-  return Math.max(0, 24 * 60 - fixedMinutes - taskMinutes);
+  return Math.max(0, 24 * 60 - occupiedMinutes - taskMinutes);
 }
 
 export function organizeTasks(
   tasks: Task[],
   profile: AvailabilityProfile,
+  calendarBlocks: CalendarScheduleBlock[] = [],
 ): { tasks: Task[]; unscheduledCount: number } {
-  return scheduleTasksFrom(tasks, profile, 0);
+  return scheduleTasksFrom(tasks, profile, 0, calendarBlocks);
 }
 
 export function reorganizeTasks(
   tasks: Task[],
   profile: AvailabilityProfile,
   startMinute: number,
+  calendarBlocks: CalendarScheduleBlock[] = [],
 ): { tasks: Task[]; unscheduledCount: number } {
-  return scheduleTasksFrom(tasks, profile, startMinute);
+  return scheduleTasksFrom(tasks, profile, startMinute, calendarBlocks);
 }
 
 function scheduleTasksFrom(
   tasks: Task[],
   profile: AvailabilityProfile,
   startMinute: number,
+  calendarBlocks: CalendarScheduleBlock[],
 ): { tasks: Task[]; unscheduledCount: number } {
   const availableRanges = mergeRanges(
-    getFixedScheduleBlocks(profile).map(({ startMinute, endMinute }) => ({
-      startMinute,
-      endMinute,
-    })),
+    [
+      ...getFixedScheduleBlocks(profile),
+      ...calendarBlocks,
+    ].map(({ startMinute, endMinute }) => ({ startMinute, endMinute })),
   );
   const freeRanges: MinuteRange[] = [];
   let nextStartMinute = Math.min(Math.max(startMinute, 0), 24 * 60);

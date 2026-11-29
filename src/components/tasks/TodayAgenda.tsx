@@ -6,14 +6,17 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
 } from 'react-native';
 import type { AvailabilityProfile } from '../../types/availabilityProfile';
+import type { NativeCalendarEvent } from '../../types/nativeCalendarEvent';
 import type { Task } from '../../types/task';
 import {
   formatTime,
+  type CalendarScheduleBlock,
   getFixedScheduleBlocks,
   timeToMinutes,
   type ScheduleBlock,
@@ -29,6 +32,13 @@ type TodayAgendaProps = {
   onExtendTask: (taskId: number, additionalMinutes: number) => number;
   onReturnToPending: (taskId: number) => void;
   onToggleCompleted: (taskId: number) => void;
+  calendarEvents: NativeCalendarEvent[];
+  calendarBlocks: CalendarScheduleBlock[];
+  calendarSyncEnabled: boolean;
+  calendarSyncLoading: boolean;
+  calendarSyncError: string;
+  onToggleCalendarSync: (enabled: boolean) => void;
+  onRefreshCalendar: () => void;
 };
 
 export function TodayAgenda({
@@ -38,6 +48,13 @@ export function TodayAgenda({
   onExtendTask,
   onReturnToPending,
   onToggleCompleted,
+  calendarEvents,
+  calendarBlocks,
+  calendarSyncEnabled,
+  calendarSyncLoading,
+  calendarSyncError,
+  onToggleCalendarSync,
+  onRefreshCalendar,
 }: TodayAgendaProps) {
   const [agendaMessage, setAgendaMessage] = useState('');
   const [isExtensionPanelVisible, setIsExtensionPanelVisible] = useState(false);
@@ -51,6 +68,7 @@ export function TodayAgenda({
   }).format(new Date());
   const scheduleBlocks: ScheduleBlock[] = [
     ...getFixedScheduleBlocks(profile),
+    ...calendarBlocks,
     ...tasks.flatMap((task) => {
       if (!task.startTime || !task.endTime) return [];
       return [{
@@ -131,6 +149,46 @@ export function TodayAgenda({
       >
         <Text style={styles.reorganizeButtonText}>Reajustar agenda</Text>
       </Pressable>
+      <View style={styles.calendarSyncCard}>
+        <View style={styles.calendarSyncDetails}>
+          <Text style={styles.calendarSyncTitle}>Calendario del teléfono</Text>
+          <Text style={styles.calendarSyncCaption}>
+            {calendarSyncLoading
+              ? 'Leyendo eventos…'
+              : calendarSyncEnabled
+                ? `${calendarEvents.length} ${calendarEvents.length === 1 ? 'evento' : 'eventos'} de hoy`
+                : 'Incluye tus compromisos al organizar'}
+          </Text>
+        </View>
+        <Switch
+          accessibilityLabel="Sincronizar calendario del teléfono"
+          disabled={calendarSyncLoading}
+          onValueChange={onToggleCalendarSync}
+          trackColor={{ false: '#CDD2C8', true: '#8BA98D' }}
+          value={calendarSyncEnabled}
+        />
+      </View>
+      {calendarSyncEnabled ? (
+        <Pressable
+          accessibilityRole="button"
+          disabled={calendarSyncLoading}
+          onPress={onRefreshCalendar}
+          style={({ pressed }) => [
+            styles.refreshCalendarButton,
+            pressed && !calendarSyncLoading && styles.refreshCalendarPressed,
+            calendarSyncLoading && styles.refreshCalendarDisabled,
+          ]}
+        >
+          <Text style={styles.refreshCalendarText}>
+            {calendarSyncLoading ? 'Actualizando eventos…' : 'Actualizar eventos'}
+          </Text>
+        </Pressable>
+      ) : null}
+      {calendarSyncError ? (
+        <Text accessibilityRole="alert" style={styles.calendarSyncError}>
+          {calendarSyncError}
+        </Text>
+      ) : null}
       {agendaMessage ? (
         <Text accessibilityLiveRegion="polite" style={styles.organizeMessage}>
           {agendaMessage}
@@ -237,16 +295,25 @@ export function TodayAgenda({
             const duration = block.endMinute - block.startMinute;
             return (
               <View
-                key={block.taskId === undefined
-                  ? `${block.label}-${block.startMinute}-${index}`
-                  : `task-${block.taskId}`}
+                key={
+                  block.taskId !== undefined
+                    ? `task-${block.taskId}`
+                    : block.calendarEventId !== undefined
+                      ? `calendar-${block.calendarEventId}-${block.startMinute}-${index}`
+                      : `${block.label}-${block.startMinute}-${index}`
+                }
                 style={[
                   styles.scheduleBlock,
-                  block.kind === 'task' ? styles.taskBlock : styles.fixedBlock,
+                  block.kind === 'task'
+                    ? styles.taskBlock
+                    : block.kind === 'calendar'
+                      ? styles.calendarBlock
+                      : styles.fixedBlock,
                   {
                     height: Math.max(duration, 28),
                     top: block.startMinute,
                   },
+                  block.kind === 'calendar' && styles.calendarBlockLayer,
                 ]}
               >
                 <Text
@@ -254,6 +321,7 @@ export function TodayAgenda({
                   style={[
                     styles.blockTitle,
                     block.kind === 'task' && styles.taskBlockTitle,
+                    block.kind === 'calendar' && styles.calendarBlockTitle,
                   ]}
                 >
                   {block.label}
@@ -263,6 +331,7 @@ export function TodayAgenda({
                   style={[
                     styles.blockTime,
                     block.kind === 'task' && styles.taskBlockTime,
+                    block.kind === 'calendar' && styles.calendarBlockTime,
                   ]}
                 >
                   {formatTime(block.startMinute)}–{formatTime(block.endMinute)}
@@ -271,6 +340,26 @@ export function TodayAgenda({
             );
           })}
         </View>
+
+        {calendarSyncEnabled ? (
+          <View style={styles.calendarEventsSection}>
+            <Text style={styles.timelineTitle}>Eventos del calendario</Text>
+            {calendarEvents.length === 0 ? (
+              <Text style={styles.calendarEmptyMessage}>No hay eventos para hoy.</Text>
+            ) : (
+              calendarEvents.map((event) => (
+                <View key={`${event.id}-${event.startMinute}`} style={styles.calendarEventRow}>
+                  <Text style={styles.calendarEventTitle}>{event.title}</Text>
+                  <Text style={styles.calendarEventTime}>
+                    {event.allDay
+                      ? 'Todo el día'
+                      : `${formatTime(event.startMinute)}–${formatTime(event.endMinute)}`}
+                  </Text>
+                </View>
+              ))
+            )}
+          </View>
+        ) : null}
 
         <View style={styles.taskHeading}>
           <Text style={styles.timelineTitle}>Tareas de hoy</Text>
@@ -448,6 +537,57 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
   },
+  calendarSyncCard: {
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderColor: '#E1E3DA',
+    borderRadius: 9,
+    borderWidth: 1,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+    minHeight: 62,
+    paddingHorizontal: 12,
+  },
+  calendarSyncDetails: {
+    flex: 1,
+    paddingRight: 8,
+  },
+  calendarSyncTitle: {
+    color: '#293129',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  calendarSyncCaption: {
+    color: '#68756A',
+    fontSize: 11,
+    marginTop: 4,
+  },
+  refreshCalendarButton: {
+    alignSelf: 'flex-start',
+    justifyContent: 'center',
+    marginBottom: 8,
+    minHeight: 36,
+    paddingHorizontal: 4,
+  },
+  refreshCalendarPressed: {
+    opacity: 0.65,
+  },
+  refreshCalendarDisabled: {
+    opacity: 0.5,
+  },
+  refreshCalendarText: {
+    color: '#35563F',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  calendarSyncError: {
+    color: '#9A382A',
+    fontSize: 12,
+    lineHeight: 18,
+    marginBottom: 8,
+    marginTop: 4,
+  },
   organizeMessage: {
     color: '#35563F',
     fontSize: 12,
@@ -624,6 +764,14 @@ const styles = StyleSheet.create({
     borderLeftColor: '#507056',
     borderLeftWidth: 3,
   },
+  calendarBlock: {
+    backgroundColor: '#DDE8F2',
+    borderLeftColor: '#557FA3',
+    borderLeftWidth: 3,
+  },
+  calendarBlockLayer: {
+    zIndex: 1,
+  },
   taskBlock: {
     backgroundColor: '#F8DED4',
     borderLeftColor: '#D96543',
@@ -638,12 +786,50 @@ const styles = StyleSheet.create({
   taskBlockTitle: {
     color: '#8E3D2B',
   },
+  calendarBlockTitle: {
+    color: '#31516B',
+  },
   blockTime: {
     color: '#507056',
     fontSize: 10,
   },
   taskBlockTime: {
     color: '#AC4F37',
+  },
+  calendarBlockTime: {
+    color: '#557FA3',
+  },
+  calendarEventsSection: {
+    marginBottom: 20,
+  },
+  calendarEmptyMessage: {
+    color: '#68756A',
+    fontSize: 13,
+    lineHeight: 20,
+    paddingVertical: 8,
+  },
+  calendarEventRow: {
+    alignItems: 'center',
+    backgroundColor: '#F3F7FA',
+    borderRadius: 8,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+    minHeight: 42,
+    paddingHorizontal: 10,
+  },
+  calendarEventTitle: {
+    color: '#31516B',
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '600',
+    paddingRight: 8,
+  },
+  calendarEventTime: {
+    color: '#557FA3',
+    fontSize: 11,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
   },
   taskHeading: {
     alignItems: 'baseline',

@@ -17,8 +17,12 @@ import { TaskList } from './src/components/tasks/TaskList';
 import { TodayAgenda } from './src/components/tasks/TodayAgenda';
 import { useAvailabilityProfile } from './src/hooks/useAvailabilityProfile';
 import { useAuth } from './src/hooks/useAuth';
+import { useNativeCalendar } from './src/hooks/useNativeCalendar';
 import { useTasks } from './src/hooks/useTasks';
-import { getAvailableMinutes } from './src/utils/daySchedule';
+import {
+  getAvailableMinutes,
+  getCalendarScheduleBlocks,
+} from './src/utils/daySchedule';
 import { isSupabaseConfigured } from './src/services/supabase';
 
 export default function App() {
@@ -86,6 +90,7 @@ function AgendaWorkspace({ userId, userEmail, onSignOut }: AgendaWorkspaceProps)
     retryLoad: retryProfileLoad,
     saveProfile,
   } = useAvailabilityProfile(userId);
+  const nativeCalendar = useNativeCalendar(userId);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [showSavedMessage, setShowSavedMessage] = useState(false);
   const [activeScreen, setActiveScreen] = useState<'pending' | 'today'>('pending');
@@ -178,7 +183,8 @@ function AgendaWorkspace({ userId, userEmail, onSignOut }: AgendaWorkspaceProps)
     );
   }
 
-  const availableMinutes = getAvailableMinutes(todayTasks, profile);
+  const calendarBlocks = getCalendarScheduleBlocks(nativeCalendar.events);
+  const availableMinutes = getAvailableMinutes(todayTasks, profile, calendarBlocks);
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -295,14 +301,21 @@ function AgendaWorkspace({ userId, userEmail, onSignOut }: AgendaWorkspaceProps)
           </>
         ) : (
           <TodayAgenda
-            onOrganize={() => organizeToday(profile)}
+            onOrganize={() => organizeToday(profile, calendarBlocks)}
             onExtendTask={(taskId, additionalMinutes) =>
-              extendTodayTask(taskId, additionalMinutes, profile)
+              extendTodayTask(taskId, additionalMinutes, profile, calendarBlocks)
             }
             onReturnToPending={returnTaskToPending}
             onToggleCompleted={toggleTaskCompleted}
             profile={profile}
             tasks={todayTasks}
+            calendarEvents={nativeCalendar.events}
+            calendarBlocks={calendarBlocks}
+            calendarSyncEnabled={nativeCalendar.isEnabled}
+            calendarSyncLoading={nativeCalendar.isLoading}
+            calendarSyncError={nativeCalendar.error}
+            onToggleCalendarSync={nativeCalendar.setCalendarSyncEnabled}
+            onRefreshCalendar={nativeCalendar.refreshCalendarEvents}
           />
         )}
       </KeyboardAvoidingView>
