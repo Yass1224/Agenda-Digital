@@ -142,39 +142,52 @@ export function TodayAgenda({
           <Text style={styles.sectionTitle}>Agenda de hoy</Text>
           <Text style={styles.sectionCaption}>{todayLabel}</Text>
         </View>
-        <Text style={styles.sectionCaption}>
-          {tasks.length} {tasks.length === 1 ? 'TAREA' : 'TAREAS'}
-        </Text>
+        <View style={styles.countPill}>
+          <Text style={styles.countPillText}>
+            {tasks.length} {tasks.length === 1 ? 'TAREA' : 'TAREAS'}
+          </Text>
+        </View>
       </View>
-      <Pressable
-        accessibilityRole="button"
-        disabled={tasks.length === 0}
-        onPress={handleOrganize}
-        style={({ pressed }) => [
-          styles.organizeButton,
-          tasks.length === 0 && styles.organizeButtonDisabled,
-          pressed && tasks.length > 0 && styles.organizeButtonPressed,
-        ]}
-      >
-        <Text style={styles.organizeButtonText}>Organizar día</Text>
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        disabled={tasks.length === 0}
-        onPress={openExtensionPanel}
-        style={({ pressed }) => [
-          styles.reorganizeButton,
-          tasks.length === 0 && styles.organizeButtonDisabled,
-          pressed && tasks.length > 0 && styles.reorganizeButtonPressed,
-        ]}
-      >
-        <Text style={styles.reorganizeButtonText}>Reajustar agenda</Text>
-      </Pressable>
-      {agendaMessage ? (
-        <Text accessibilityLiveRegion="polite" style={styles.organizeMessage}>
-          {agendaMessage}
-        </Text>
-      ) : null}
+      <View style={styles.actionsCard}>
+        <Pressable
+          accessibilityRole="button"
+          disabled={tasks.length === 0}
+          onPress={handleOrganize}
+          style={({ pressed }) => [
+            styles.organizeButton,
+            tasks.length === 0 && styles.organizeButtonDisabled,
+            pressed && tasks.length > 0 && styles.organizeButtonPressed,
+          ]}
+        >
+          <Text style={styles.organizeButtonText}>Organizar día</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          disabled={tasks.length === 0}
+          onPress={openExtensionPanel}
+          style={({ pressed }) => [
+            styles.reorganizeButton,
+            tasks.length === 0 && styles.reorganizeButtonDisabled,
+            pressed && tasks.length > 0 && styles.reorganizeButtonPressed,
+          ]}
+        >
+          <Text
+            style={[
+              styles.reorganizeButtonText,
+              tasks.length === 0 && styles.reorganizeButtonTextDisabled,
+            ]}
+          >
+            Reajustar agenda
+          </Text>
+        </Pressable>
+        {agendaMessage ? (
+          <View style={styles.messageBanner}>
+            <Text accessibilityLiveRegion="polite" style={styles.organizeMessage}>
+              {agendaMessage}
+            </Text>
+          </View>
+        ) : null}
+      </View>
       <Modal
         animationType="slide"
         onRequestClose={() => setIsExtensionPanelVisible(false)}
@@ -213,7 +226,7 @@ export function TodayAgenda({
                       <Text style={styles.taskOptionCaption}>
                         {task.startTime && task.endTime
                           ? `${task.startTime}–${task.endTime}`
-                          : 'Sin horario asignado'}
+                          : 'Sin espacio disponible'}
                         {' · '}{task.durationMinutes} min actuales
                       </Text>
                     </View>
@@ -259,67 +272,85 @@ export function TodayAgenda({
       </Modal>
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        <Text style={styles.timelineTitle}>Horario de 24 horas</Text>
-        <View style={styles.timeline}>
-          {Array.from({ length: 25 }, (_, hour) => (
-            <View
-              key={hour}
-              style={[styles.hourRow, { top: hour * HOUR_HEIGHT }]}
-            >
-              <Text style={styles.hourLabel}>
-                {hour === 24 ? '24:00' : `${String(hour).padStart(2, '0')}:00`}
-              </Text>
-              <View style={styles.hourLine} />
+        <View style={styles.sectionHeaderRow}>
+          <Text style={styles.timelineTitle}>Horario de 24 horas</Text>
+          <View style={styles.legendRow}>
+            <View style={styles.legendItem}>
+              <View style={[styles.legendDot, styles.legendFixedDot]} />
+              <Text style={styles.legendText}>Fijo</Text>
             </View>
-          ))}
-          {scheduleBlocks.map((block, index) => {
-            const duration = block.endMinute - block.startMinute;
-            return (
+            <View style={styles.legendItem}>
+              <View style={[styles.legendDot, styles.legendCalendarDot]} />
+              <Text style={styles.legendText}>Calendario</Text>
+            </View>
+            <View style={styles.legendItem}>
+              <View style={[styles.legendDot, styles.legendTaskDot]} />
+              <Text style={styles.legendText}>Tarea</Text>
+            </View>
+          </View>
+        </View>
+        <View style={styles.timelineCard}>
+          <View style={styles.timeline}>
+            {Array.from({ length: 25 }, (_, hour) => (
               <View
-                key={
-                  block.taskId !== undefined
-                    ? `task-${block.taskId}`
-                    : block.calendarEventId !== undefined
-                      ? `calendar-${block.calendarEventId}-${block.startMinute}-${index}`
-                      : `${block.label}-${block.startMinute}-${index}`
-                }
-                style={[
-                  styles.scheduleBlock,
-                  block.kind === 'task'
-                    ? styles.taskBlock
-                    : block.kind === 'calendar'
-                      ? styles.calendarBlock
-                      : styles.fixedBlock,
-                  {
-                    height: Math.max(duration, 28),
-                    top: block.startMinute,
-                  },
-                  block.kind === 'calendar' && styles.calendarBlockLayer,
-                ]}
+                key={hour}
+                style={[styles.hourRow, { top: hour * HOUR_HEIGHT }]}
               >
-                <Text
-                  numberOfLines={1}
-                  style={[
-                    styles.blockTitle,
-                    block.kind === 'task' && styles.taskBlockTitle,
-                    block.kind === 'calendar' && styles.calendarBlockTitle,
-                  ]}
-                >
-                  {block.label}
+                <Text style={styles.hourLabel}>
+                  {hour === 24 ? '24:00' : `${String(hour).padStart(2, '0')}:00`}
                 </Text>
-                <Text
-                  numberOfLines={1}
-                  style={[
-                    styles.blockTime,
-                    block.kind === 'task' && styles.taskBlockTime,
-                    block.kind === 'calendar' && styles.calendarBlockTime,
-                  ]}
-                >
-                  {formatTime(block.startMinute)}–{formatTime(block.endMinute)}
-                </Text>
+                <View style={styles.hourLine} />
               </View>
-            );
-          })}
+            ))}
+            {scheduleBlocks.map((block, index) => {
+              const duration = block.endMinute - block.startMinute;
+              return (
+                <View
+                  key={
+                    block.taskId !== undefined
+                      ? `task-${block.taskId}`
+                      : block.calendarEventId !== undefined
+                        ? `calendar-${block.calendarEventId}-${block.startMinute}-${index}`
+                        : `${block.label}-${block.startMinute}-${index}`
+                  }
+                  style={[
+                    styles.scheduleBlock,
+                    block.kind === 'task'
+                      ? styles.taskBlock
+                      : block.kind === 'calendar'
+                        ? styles.calendarBlock
+                        : styles.fixedBlock,
+                    {
+                      height: Math.max(duration, 28),
+                      top: block.startMinute,
+                    },
+                    block.kind === 'calendar' && styles.calendarBlockLayer,
+                  ]}
+                >
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      styles.blockTitle,
+                      block.kind === 'task' && styles.taskBlockTitle,
+                      block.kind === 'calendar' && styles.calendarBlockTitle,
+                    ]}
+                  >
+                    {block.label}
+                  </Text>
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      styles.blockTime,
+                      block.kind === 'task' && styles.taskBlockTime,
+                      block.kind === 'calendar' && styles.calendarBlockTime,
+                    ]}
+                  >
+                    {formatTime(block.startMinute)}–{formatTime(block.endMinute)}
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
         </View>
 
         {calendarSyncEnabled ? (
@@ -344,7 +375,9 @@ export function TodayAgenda({
 
         <View style={styles.taskHeading}>
           <Text style={styles.timelineTitle}>Tareas de hoy</Text>
-          <Text style={styles.sectionCaption}>EN ORDEN DE AGENDA</Text>
+          <View style={styles.captionPill}>
+            <Text style={styles.captionPillText}>EN ORDEN DE AGENDA</Text>
+          </View>
         </View>
         {tasks.length === 0 ? (
           <View style={styles.emptyState}>
@@ -365,6 +398,7 @@ export function TodayAgenda({
           ))
         )}
 
+        <View style={styles.sectionDivider} />
         <Text style={styles.timelineTitle}>Preferencias de agenda</Text>
         <View style={styles.calendarSyncCard}>
           <View style={styles.calendarSyncDetails}>
@@ -440,6 +474,7 @@ function TodayTaskCard({
   onToggleCompleted,
 }: TodayTaskCardProps) {
   const [translateX] = useState(() => new Animated.Value(0));
+  const hasSchedule = Boolean(task.startTime && task.endTime);
   const panResponder = useMemo(
     () =>
       PanResponder.create({
@@ -475,23 +510,68 @@ function TodayTaskCard({
       </View>
       <Animated.View
         {...panResponder.panHandlers}
-        style={[styles.taskCard, { transform: [{ translateX }] }]}
+        style={[
+          styles.taskCard,
+          task.completed && styles.taskCardCompleted,
+          !task.completed && !hasSchedule && styles.taskCardUnscheduled,
+          { transform: [{ translateX }] },
+        ]}
       >
         <Text style={styles.taskIndex}>{String(index + 1).padStart(2, '0')}</Text>
         <Pressable
           accessibilityRole="checkbox"
-          accessibilityState={{ checked: false }}
+          accessibilityState={{ checked: task.completed }}
           accessibilityLabel={`Marcar ${task.title} como completada`}
           onPress={() => onToggleCompleted(task.id)}
           style={({ pressed }) => [
             styles.checkbox,
+            task.completed && styles.checkboxChecked,
             pressed && styles.checkboxPressed,
           ]}
-        />
+        >
+          {task.completed ? <Text style={styles.checkboxMark}>✓</Text> : null}
+        </Pressable>
         <View style={styles.taskDetails}>
-          <Text style={styles.taskTitle}>{task.title}</Text>
-          <Text style={styles.taskTime}>
-            {task.startTime && task.endTime
+          <View style={styles.taskTitleRow}>
+            <Text
+              style={[
+                styles.taskTitle,
+                task.completed && styles.taskTitleCompleted,
+              ]}
+            >
+              {task.title}
+            </Text>
+            <View
+              style={[
+                styles.taskStateBadge,
+                task.completed
+                  ? styles.stateBadgeCompleted
+                  : hasSchedule
+                    ? styles.stateBadgeScheduled
+                    : styles.stateBadgeUnscheduled,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.taskStateText,
+                  task.completed
+                    ? styles.stateTextCompleted
+                    : hasSchedule
+                      ? styles.stateTextScheduled
+                      : styles.stateTextUnscheduled,
+                ]}
+              >
+                {task.completed ? 'Completada' : hasSchedule ? 'Agendada' : 'Sin espacio'}
+              </Text>
+            </View>
+          </View>
+          <Text
+            style={[
+              styles.taskTime,
+              !hasSchedule && !task.completed && styles.taskTimeUnscheduled,
+            ]}
+          >
+            {hasSchedule
               ? `${task.startTime}–${task.endTime}`
               : 'Sin espacio disponible'}
             {'  ·  '}
@@ -522,8 +602,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 8,
-    marginTop: 28,
+    marginBottom: 10,
+    marginTop: 18,
   },
   sectionTitle: {
     color: '#202820',
@@ -532,22 +612,42 @@ const styles = StyleSheet.create({
     textTransform: 'capitalize',
   },
   sectionCaption: {
-    color: '#85877F',
+    color: '#68756A',
     fontSize: 11,
     fontWeight: '600',
-    marginTop: 4,
+    marginTop: 3,
     textTransform: 'capitalize',
+  },
+  countPill: {
+    backgroundColor: '#E8EDE4',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  countPillText: {
+    color: '#35563F',
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+  },
+  actionsCard: {
+    backgroundColor: '#FFFFFF',
+    borderColor: '#E1E3DA',
+    borderRadius: 12,
+    borderWidth: 1,
+    marginBottom: 16,
+    padding: 12,
   },
   organizeButton: {
     alignItems: 'center',
     backgroundColor: '#D96543',
     borderRadius: 9,
     justifyContent: 'center',
-    marginBottom: 10,
+    marginBottom: 8,
     minHeight: 46,
   },
   organizeButtonDisabled: {
-    backgroundColor: '#B9BDB5',
+    backgroundColor: '#C8C8BE',
   },
   organizeButtonPressed: {
     backgroundColor: '#BA5033',
@@ -564,8 +664,11 @@ const styles = StyleSheet.create({
     borderRadius: 9,
     borderWidth: 1,
     justifyContent: 'center',
-    marginBottom: 10,
     minHeight: 44,
+  },
+  reorganizeButtonDisabled: {
+    backgroundColor: '#F1F2EC',
+    borderColor: '#E1E3DA',
   },
   reorganizeButtonPressed: {
     backgroundColor: '#DCE9DB',
@@ -575,17 +678,27 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
   },
+  reorganizeButtonTextDisabled: {
+    color: '#92968C',
+  },
+  messageBanner: {
+    backgroundColor: '#E8EDE4',
+    borderRadius: 8,
+    marginTop: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
   calendarSyncCard: {
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
     borderColor: '#E1E3DA',
-    borderRadius: 9,
+    borderRadius: 10,
     borderWidth: 1,
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 4,
+    marginBottom: 6,
     minHeight: 62,
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
   },
   calendarSyncDetails: {
     flex: 1,
@@ -598,7 +711,7 @@ const styles = StyleSheet.create({
   },
   calendarSyncCaption: {
     color: '#68756A',
-    fontSize: 11,
+    fontSize: 12,
     marginTop: 4,
   },
   refreshCalendarButton: {
@@ -629,17 +742,18 @@ const styles = StyleSheet.create({
   reminderLoadingCard: {
     backgroundColor: '#FFFFFF',
     borderColor: '#E1E3DA',
-    borderRadius: 9,
+    borderRadius: 10,
     borderWidth: 1,
     justifyContent: 'center',
     marginBottom: 8,
     minHeight: 62,
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
   },
   organizeMessage: {
     color: '#35563F',
     fontSize: 12,
-    marginBottom: 8,
+    fontWeight: '600',
+    lineHeight: 18,
   },
   modalBackdrop: {
     alignItems: 'center',
@@ -766,15 +880,59 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingBottom: 28,
   },
+  sectionHeaderRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  legendRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+  },
+  legendItem: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    marginLeft: 10,
+  },
+  legendDot: {
+    borderRadius: 5,
+    height: 10,
+    marginRight: 4,
+    width: 10,
+  },
+  legendFixedDot: {
+    backgroundColor: '#507056',
+  },
+  legendCalendarDot: {
+    backgroundColor: '#557FA3',
+  },
+  legendTaskDot: {
+    backgroundColor: '#D96543',
+  },
+  legendText: {
+    color: '#68756A',
+    fontSize: 11,
+    fontWeight: '600',
+  },
   timelineTitle: {
     color: '#202820',
     fontSize: 16,
     fontWeight: '700',
-    marginBottom: 12,
+    marginBottom: 10,
+  },
+  timelineCard: {
+    backgroundColor: '#FFFFFF',
+    borderColor: '#E1E3DA',
+    borderRadius: 12,
+    borderWidth: 1,
+    marginBottom: 22,
+    paddingHorizontal: 10,
+    paddingVertical: 12,
   },
   timeline: {
     height: DAY_HEIGHT,
-    marginBottom: 24,
     position: 'relative',
   },
   hourRow: {
@@ -790,7 +948,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontVariant: ['tabular-nums'],
     paddingTop: 0,
-    width: 56,
+    width: 52,
   },
   hourLine: {
     borderTopColor: '#E1E3DA',
@@ -801,7 +959,7 @@ const styles = StyleSheet.create({
   scheduleBlock: {
     borderRadius: 6,
     justifyContent: 'center',
-    left: 62,
+    left: 58,
     overflow: 'hidden',
     paddingHorizontal: 7,
     position: 'absolute',
@@ -880,21 +1038,40 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   taskHeading: {
-    alignItems: 'baseline',
+    alignItems: 'center',
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 8,
+    marginBottom: 10,
+  },
+  captionPill: {
+    backgroundColor: '#E9E8E1',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  captionPillText: {
+    color: '#68756A',
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.6,
   },
   taskCard: {
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
-    borderColor: '#E9E8E1',
+    borderColor: '#E1E3DA',
     borderRadius: 10,
     borderWidth: 1,
     flexDirection: 'row',
     minHeight: 62,
     paddingHorizontal: 14,
     width: '100%',
+  },
+  taskCardCompleted: {
+    backgroundColor: '#F3F5F1',
+    borderColor: '#DFE3DC',
+  },
+  taskCardUnscheduled: {
+    borderColor: '#ECC4B7',
   },
   taskSwipeContainer: {
     borderRadius: 10,
@@ -922,15 +1099,27 @@ const styles = StyleSheet.create({
     color: '#92968C',
     fontSize: 12,
     fontVariant: ['tabular-nums'],
-    width: 34,
+    width: 32,
   },
   checkbox: {
+    alignItems: 'center',
     borderColor: '#D96543',
     borderRadius: 6,
     borderWidth: 2,
-    height: 20,
+    height: 22,
+    justifyContent: 'center',
     marginRight: 12,
-    width: 20,
+    width: 22,
+  },
+  checkboxChecked: {
+    backgroundColor: '#35563F',
+    borderColor: '#35563F',
+  },
+  checkboxMark: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
+    lineHeight: 15,
   },
   checkboxPressed: {
     opacity: 0.7,
@@ -939,12 +1128,66 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 10,
   },
+  taskTitleRow: {
+    alignItems: 'flex-start',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  taskTitle: {
+    color: '#293129',
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '600',
+    paddingRight: 8,
+  },
+  taskTitleCompleted: {
+    color: '#777B72',
+    textDecorationLine: 'line-through',
+  },
+  taskStateBadge: {
+    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  stateBadgeScheduled: {
+    backgroundColor: '#E8EDE4',
+  },
+  stateBadgeUnscheduled: {
+    backgroundColor: '#F8DED4',
+  },
+  stateBadgeCompleted: {
+    backgroundColor: '#DCE9DB',
+  },
+  taskStateText: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  stateTextScheduled: {
+    color: '#35563F',
+  },
+  stateTextUnscheduled: {
+    color: '#9A382A',
+  },
+  stateTextCompleted: {
+    color: '#507056',
+  },
+  taskTime: {
+    color: '#68756A',
+    fontSize: 11,
+    marginTop: 4,
+  },
+  taskTimeUnscheduled: {
+    color: '#9A382A',
+    fontWeight: '600',
+  },
   returnTaskButton: {
     alignSelf: 'flex-start',
     backgroundColor: '#E8EDE4',
+    borderColor: '#CDD8CC',
     borderRadius: 6,
-    marginTop: 7,
-    paddingHorizontal: 9,
+    borderWidth: 1,
+    marginTop: 8,
+    paddingHorizontal: 10,
     paddingVertical: 6,
   },
   returnTaskButtonPressed: {
@@ -955,18 +1198,19 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
   },
-  taskTitle: {
-    color: '#293129',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  taskTime: {
-    color: '#68756A',
-    fontSize: 11,
-    marginTop: 4,
+  sectionDivider: {
+    backgroundColor: '#E1E3DA',
+    height: 1,
+    marginBottom: 18,
+    marginTop: 14,
   },
   emptyState: {
     alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderColor: '#E9E8E1',
+    borderRadius: 12,
+    borderWidth: 1,
+    marginBottom: 8,
     paddingHorizontal: 24,
     paddingVertical: 28,
   },

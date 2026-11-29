@@ -200,7 +200,7 @@ function AgendaWorkspace({ userId, userEmail, onSignOut }: AgendaWorkspaceProps)
         style={styles.container}
       >
         <View style={styles.header}>
-          <View>
+          <View style={styles.headerTitleGroup}>
             <Text style={styles.eyebrow}>AGENDA DIGITAL</Text>
             <Text style={styles.heading}>
               {activeScreen === 'pending' ? 'Pendientes' : 'Agenda de hoy'}
@@ -247,14 +247,17 @@ function AgendaWorkspace({ userId, userEmail, onSignOut }: AgendaWorkspaceProps)
             ) : (
               <View style={styles.countBadge}>
                 <Text style={styles.count}>{pendingTasks.length}</Text>
+                <Text style={styles.countLabel}>PEND.</Text>
               </View>
             )}
           </View>
         </View>
         {showSavedMessage ? (
-          <Text accessibilityRole="alert" style={styles.savedMessage}>
-            Horario fijo guardado correctamente.
-          </Text>
+          <View style={styles.savedBanner}>
+            <Text accessibilityRole="alert" style={styles.savedMessage}>
+              Horario fijo guardado correctamente.
+            </Text>
+          </View>
         ) : null}
         {accountError ? (
           <Text accessibilityRole="alert" style={styles.storageError}>{accountError}</Text>
@@ -277,7 +280,7 @@ function AgendaWorkspace({ userId, userEmail, onSignOut }: AgendaWorkspaceProps)
                 activeScreen === 'pending' && styles.screenTabTextActive,
               ]}
             >
-              Pendientes
+              Pendientes ({pendingTasks.length})
             </Text>
           </Pressable>
           <Pressable
@@ -292,7 +295,7 @@ function AgendaWorkspace({ userId, userEmail, onSignOut }: AgendaWorkspaceProps)
                 activeScreen === 'today' && styles.screenTabTextActive,
               ]}
             >
-              Agenda de hoy
+              Agenda de hoy ({todayTasks.length})
             </Text>
           </Pressable>
         </View>
@@ -344,8 +347,8 @@ const styles = StyleSheet.create({
   },
   container: {
     flex: 1,
-    paddingHorizontal: 24,
-    paddingTop: 28,
+    paddingHorizontal: 20,
+    paddingTop: 20,
   },
   loadingState: {
     alignItems: 'center',
@@ -355,28 +358,32 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 28,
+    marginBottom: 18,
+  },
+  headerTitleGroup: {
+    flex: 1,
+    paddingRight: 8,
   },
   eyebrow: {
     color: '#68756A',
     fontSize: 11,
     fontWeight: '700',
     letterSpacing: 1.5,
-    marginBottom: 7,
+    marginBottom: 5,
   },
   heading: {
     color: '#202820',
-    fontSize: 34,
+    fontSize: 30,
     fontWeight: '700',
   },
   countBadge: {
     alignItems: 'center',
     backgroundColor: '#DCE9DB',
-    borderRadius: 22,
-    height: 44,
+    borderRadius: 12,
+    height: 48,
     justifyContent: 'center',
-    minWidth: 44,
-    paddingHorizontal: 10,
+    minWidth: 54,
+    paddingHorizontal: 8,
   },
   availabilityBadge: {
     borderRadius: 12,
@@ -399,7 +406,15 @@ const styles = StyleSheet.create({
   count: {
     color: '#35563F',
     fontSize: 16,
+    fontVariant: ['tabular-nums'],
     fontWeight: '700',
+    lineHeight: 18,
+  },
+  countLabel: {
+    color: '#507056',
+    fontSize: 8,
+    fontWeight: '700',
+    letterSpacing: 0.6,
   },
   headerActions: {
     alignItems: 'center',
@@ -407,13 +422,14 @@ const styles = StyleSheet.create({
   },
   signOutButton: {
     alignItems: 'center',
-    borderColor: '#CDD8CC',
+    backgroundColor: '#FFFFFF',
+    borderColor: '#E1E3DA',
     borderRadius: 8,
     borderWidth: 1,
     justifyContent: 'center',
     marginRight: 6,
     minHeight: 40,
-    paddingHorizontal: 8,
+    paddingHorizontal: 10,
   },
   signOutButtonText: {
     color: '#68756A',
@@ -446,21 +462,25 @@ const styles = StyleSheet.create({
   },
   screenTabs: {
     backgroundColor: '#E9E8E1',
-    borderRadius: 10,
+    borderColor: '#DFE1D8',
+    borderRadius: 12,
+    borderWidth: 1,
     flexDirection: 'row',
-    marginBottom: 8,
+    marginBottom: 14,
     padding: 4,
   },
   screenTab: {
     alignItems: 'center',
-    borderRadius: 7,
+    borderRadius: 9,
     flex: 1,
     justifyContent: 'center',
-    minHeight: 40,
+    minHeight: 42,
     paddingHorizontal: 8,
   },
   screenTabActive: {
     backgroundColor: '#FFFFFF',
+    borderColor: '#CDD8CC',
+    borderWidth: 1,
   },
   screenTabText: {
     color: '#68756A',
@@ -472,32 +492,40 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   editButton: {
+    alignItems: 'center',
+    backgroundColor: '#E8EDE4',
     borderColor: '#CDD8CC',
     borderRadius: 8,
     borderWidth: 1,
     justifyContent: 'center',
     marginRight: 6,
     minHeight: 40,
-    paddingHorizontal: 8,
+    paddingHorizontal: 10,
   },
   editButtonText: {
     color: '#35563F',
     fontSize: 13,
-    fontWeight: '600',
+    fontWeight: '700',
+  },
+  savedBanner: {
+    backgroundColor: '#DCE9DB',
+    borderRadius: 8,
+    marginBottom: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
   },
   savedMessage: {
     color: '#35563F',
     fontSize: 13,
-    marginBottom: 12,
-    marginTop: -12,
+    fontWeight: '600',
   },
   storageError: {
     backgroundColor: '#FFF0E8',
+    borderRadius: 8,
     color: '#8E3D2B',
     fontSize: 13,
     lineHeight: 19,
-    marginHorizontal: 24,
-    marginTop: 20,
+    marginBottom: 12,
     padding: 12,
   },
   loadErrorContainer: {

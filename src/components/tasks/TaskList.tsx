@@ -17,7 +17,9 @@ export function TaskList({
     <>
       <View style={styles.listHeading}>
         <Text style={styles.sectionTitle}>Lista general</Text>
-        <Text style={styles.sectionCaption}>EN ORDEN DE CAPTURA</Text>
+        <View style={styles.captionPill}>
+          <Text style={styles.sectionCaption}>EN ORDEN DE CAPTURA</Text>
+        </View>
       </View>
       <FlatList
         data={tasks}
@@ -36,16 +38,21 @@ export function TaskList({
         }
         ListFooterComponent={
           <View style={styles.completedSection}>
+            <View style={styles.sectionDivider} />
             <View style={styles.completedHeading}>
               <Text style={styles.sectionTitle}>Tareas completadas</Text>
-              <Text style={styles.sectionCaption}>
-                {completedTasks.length} {completedTasks.length === 1 ? 'TAREA' : 'TAREAS'}
-              </Text>
+              <View style={styles.countPill}>
+                <Text style={styles.countPillText}>
+                  {completedTasks.length} {completedTasks.length === 1 ? 'TAREA' : 'TAREAS'}
+                </Text>
+              </View>
             </View>
             {completedTasks.length === 0 ? (
-              <Text style={styles.completedEmptyMessage}>
-                Las tareas que marques como completadas aparecerán aquí.
-              </Text>
+              <View style={styles.completedEmptyCard}>
+                <Text style={styles.completedEmptyMessage}>
+                  Las tareas que marques como completadas aparecerán aquí.
+                </Text>
+              </View>
             ) : (
               completedTasks.map((task, index) => (
                 <TaskItem
@@ -71,52 +78,86 @@ export function TaskList({
 
 const styles = StyleSheet.create({
   listHeading: {
-    alignItems: 'baseline',
+    alignItems: 'center',
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 8,
-    marginTop: 34,
+    marginBottom: 10,
+    marginTop: 24,
   },
   sectionTitle: {
     color: '#202820',
     fontSize: 18,
     fontWeight: '700',
   },
+  captionPill: {
+    backgroundColor: '#E9E8E1',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
   sectionCaption: {
-    color: '#85877F',
+    color: '#68756A',
     fontSize: 10,
     fontWeight: '700',
-    letterSpacing: 1,
+    letterSpacing: 0.8,
   },
   taskList: {
     paddingBottom: 24,
   },
   completedSection: {
-    paddingBottom: 24,
+    paddingBottom: 28,
+  },
+  sectionDivider: {
+    backgroundColor: '#E1E3DA',
+    height: 1,
+    marginTop: 12,
   },
   completedHeading: {
-    alignItems: 'baseline',
+    alignItems: 'center',
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 8,
-    marginTop: 20,
+    marginBottom: 10,
+    marginTop: 18,
+  },
+  countPill: {
+    backgroundColor: '#DCE9DB',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  countPillText: {
+    color: '#35563F',
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+  },
+  completedEmptyCard: {
+    backgroundColor: '#FFFFFF',
+    borderColor: '#E9E8E1',
+    borderRadius: 10,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
   },
   completedEmptyMessage: {
     color: '#777B72',
     fontSize: 13,
     lineHeight: 20,
-    paddingBottom: 16,
-    paddingTop: 8,
   },
   emptyList: {
     flexGrow: 1,
   },
   emptyState: {
     alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderColor: '#E9E8E1',
+    borderRadius: 12,
+    borderWidth: 1,
     justifyContent: 'center',
-    paddingBottom: 70,
+    marginTop: 4,
+    paddingBottom: 44,
     paddingHorizontal: 24,
-    paddingTop: 70,
+    paddingTop: 44,
   },
   emptyMark: {
     alignItems: 'center',
