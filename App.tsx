@@ -11,14 +11,59 @@ import {
   View,
 } from 'react-native';
 import { AvailabilityProfileForm } from './src/components/profile/AvailabilityProfileForm';
+import { AuthenticationScreen } from './src/components/auth/AuthenticationScreen';
 import { TaskComposer } from './src/components/tasks/TaskComposer';
 import { TaskList } from './src/components/tasks/TaskList';
 import { TodayAgenda } from './src/components/tasks/TodayAgenda';
 import { useAvailabilityProfile } from './src/hooks/useAvailabilityProfile';
+import { useAuth } from './src/hooks/useAuth';
 import { useTasks } from './src/hooks/useTasks';
 import { getAvailableMinutes } from './src/utils/daySchedule';
+import { isSupabaseConfigured } from './src/services/supabase';
 
 export default function App() {
+  const auth = useAuth();
+
+  if (auth.isLoading) {
+    return (
+      <SafeAreaView style={[styles.safeArea, styles.loadingState]}>
+        <StatusBar style="dark" />
+        <ActivityIndicator color="#507056" size="large" />
+      </SafeAreaView>
+    );
+  }
+
+  if (!auth.session) {
+    return (
+      <>
+        <StatusBar style="dark" />
+        <AuthenticationScreen
+          initialError={auth.authError}
+          isConfigured={isSupabaseConfigured}
+          onSignIn={auth.signIn}
+          onSignUp={auth.signUp}
+        />
+      </>
+    );
+  }
+
+  return (
+    <AgendaWorkspace
+      key={auth.session.user.id}
+      onSignOut={auth.signOut}
+      userEmail={auth.session.user.email ?? ''}
+      userId={auth.session.user.id}
+    />
+  );
+}
+
+type AgendaWorkspaceProps = {
+  userId: string;
+  userEmail: string;
+  onSignOut: () => Promise<void>;
+};
+
+function AgendaWorkspace({ userId, userEmail, onSignOut }: AgendaWorkspaceProps) {
   const {
     pendingTasks,
     todayTasks,
@@ -29,16 +74,68 @@ export default function App() {
     toggleTaskCompleted,
     organizeToday,
     extendTodayTask,
-  } = useTasks();
-  const { profile, isLoading, loadError, saveProfile } = useAvailabilityProfile();
+    isLoading: areTasksLoading,
+    loadError: tasksLoadError,
+    syncError: tasksSyncError,
+    retryLoad: retryTasksLoad,
+  } = useTasks(userId);
+  const {
+    profile,
+    isLoading: isProfileLoading,
+    loadError: profileLoadError,
+    retryLoad: retryProfileLoad,
+    saveProfile,
+  } = useAvailabilityProfile(userId);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [showSavedMessage, setShowSavedMessage] = useState(false);
   const [activeScreen, setActiveScreen] = useState<'pending' | 'today'>('pending');
+  const [accountError, setAccountError] = useState('');
 
-  if (isLoading) {
+  if (areTasksLoading || isProfileLoading) {
     return (
       <SafeAreaView style={[styles.safeArea, styles.loadingState]}>
+        <StatusBar style="dark" />
         <ActivityIndicator color="#507056" size="large" />
+      </SafeAreaView>
+    );
+  }
+
+  if (tasksLoadError || profileLoadError) {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <StatusBar style="dark" />
+        <View style={styles.loadErrorContainer}>
+          <Text style={styles.loadErrorTitle}>No se pudieron cargar tus datos</Text>
+          <Text style={styles.storageError}>
+            {tasksLoadError || profileLoadError}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              retryTasksLoad();
+              retryProfileLoad();
+            }}
+            style={styles.retryButton}
+          >
+            <Text style={styles.retryButtonText}>Reintentar</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              onSignOut().catch((error: unknown) => {
+                setAccountError(
+                  error instanceof Error ? error.message : 'No se pudo cerrar la sesión.',
+                );
+              });
+            }}
+            style={styles.signOutLink}
+          >
+            <Text style={styles.signOutLinkText}>Cerrar sesión</Text>
+          </Pressable>
+          {accountError ? (
+            <Text accessibilityRole="alert" style={styles.storageError}>{accountError}</Text>
+          ) : null}
+        </View>
       </SafeAreaView>
     );
   }
@@ -47,10 +144,26 @@ export default function App() {
     return (
       <SafeAreaView style={styles.safeArea}>
         <StatusBar style="dark" />
-        {loadError ? (
-          <Text style={styles.storageError}>
-            No se pudo leer el perfil guardado. Puedes volver a intentarlo al guardar.
-          </Text>
+        {!profile ? (
+          <View style={styles.setupAccountBar}>
+            <Text style={styles.setupAccountText}>{userEmail}</Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                onSignOut().catch((error: unknown) => {
+                  setAccountError(
+                    error instanceof Error ? error.message : 'No se pudo cerrar la sesión.',
+                  );
+                });
+              }}
+              style={styles.signOutLink}
+            >
+              <Text style={styles.signOutLinkText}>Cerrar sesión</Text>
+            </Pressable>
+          </View>
+        ) : null}
+        {accountError ? (
+          <Text accessibilityRole="alert" style={styles.storageError}>{accountError}</Text>
         ) : null}
         <AvailabilityProfileForm
           initialProfile={profile}
@@ -84,6 +197,21 @@ export default function App() {
           <View style={styles.headerActions}>
             <Pressable
               accessibilityRole="button"
+              accessibilityLabel={`Cerrar sesión de ${userEmail}`}
+              onPress={() => {
+                setAccountError('');
+                onSignOut().catch((error: unknown) => {
+                  setAccountError(
+                    error instanceof Error ? error.message : 'No se pudo cerrar la sesión.',
+                  );
+                });
+              }}
+              style={styles.signOutButton}
+            >
+              <Text style={styles.signOutButtonText}>Salir</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
               accessibilityLabel="Editar horario fijo"
               onPress={() => {
                 setShowSavedMessage(false);
@@ -114,6 +242,14 @@ export default function App() {
         {showSavedMessage ? (
           <Text accessibilityRole="alert" style={styles.savedMessage}>
             Horario fijo guardado correctamente.
+          </Text>
+        ) : null}
+        {accountError ? (
+          <Text accessibilityRole="alert" style={styles.storageError}>{accountError}</Text>
+        ) : null}
+        {tasksSyncError ? (
+          <Text accessibilityRole="alert" style={styles.storageError}>
+            No se pudieron sincronizar tus tareas: {tasksSyncError}
           </Text>
         ) : null}
         <View style={styles.screenTabs}>
@@ -242,6 +378,45 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexDirection: 'row',
   },
+  signOutButton: {
+    alignItems: 'center',
+    borderColor: '#CDD8CC',
+    borderRadius: 8,
+    borderWidth: 1,
+    justifyContent: 'center',
+    marginRight: 6,
+    minHeight: 40,
+    paddingHorizontal: 8,
+  },
+  signOutButtonText: {
+    color: '#68756A',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  signOutLink: {
+    alignSelf: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
+    marginTop: 10,
+  },
+  setupAccountBar: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingHorizontal: 24,
+    paddingTop: 12,
+  },
+  setupAccountText: {
+    color: '#68756A',
+    flex: 1,
+    fontSize: 13,
+  },
+  signOutLinkText: {
+    color: '#35563F',
+    fontSize: 14,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
   screenTabs: {
     backgroundColor: '#E9E8E1',
     borderRadius: 10,
@@ -297,6 +472,30 @@ const styles = StyleSheet.create({
     marginHorizontal: 24,
     marginTop: 20,
     padding: 12,
+  },
+  loadErrorContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+  },
+  loadErrorTitle: {
+    color: '#202820',
+    fontSize: 22,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  retryButton: {
+    alignItems: 'center',
+    backgroundColor: '#35563F',
+    borderRadius: 8,
+    justifyContent: 'center',
+    marginTop: 18,
+    minHeight: 46,
+  },
+  retryButtonText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
   },
 });
 

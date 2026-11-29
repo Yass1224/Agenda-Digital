@@ -4,8 +4,9 @@ import type {
   AvailabilityProfile,
   TimeRange,
 } from '../types/availabilityProfile';
+import { getSupabaseClient } from './supabase';
 
-const AVAILABILITY_PROFILE_KEY = '@agenda-digital/availability-profile';
+const LEGACY_PROFILE_KEY = '@agenda-digital/availability-profile';
 const LEGACY_BLOCKS = [
   { id: 'work', label: 'Trabajo' },
   { id: 'sleep', label: 'Sueño' },
@@ -14,17 +15,36 @@ const LEGACY_BLOCKS = [
   { id: 'dinner', label: 'Cena' },
 ] as const;
 
-export async function loadAvailabilityProfile(): Promise<AvailabilityProfile | null> {
-  const serializedProfile = await AsyncStorage.getItem(AVAILABILITY_PROFILE_KEY);
-  if (!serializedProfile) return null;
+export async function loadAvailabilityProfile(userId: string): Promise<AvailabilityProfile | null> {
+  const { data, error } = await getSupabaseClient()
+    .from('availability_profiles')
+    .select('profile')
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (error) throw error;
+  if (data) {
+    const profile = normalizeProfile(data.profile);
+    await AsyncStorage.removeItem(LEGACY_PROFILE_KEY);
+    return profile;
+  }
 
-  return normalizeProfile(JSON.parse(serializedProfile));
+  const legacyProfile = await AsyncStorage.getItem(LEGACY_PROFILE_KEY);
+  if (!legacyProfile) return null;
+
+  const profile = normalizeProfile(JSON.parse(legacyProfile));
+  await saveAvailabilityProfile(userId, profile);
+  await AsyncStorage.removeItem(LEGACY_PROFILE_KEY);
+  return profile;
 }
 
 export async function saveAvailabilityProfile(
+  userId: string,
   profile: AvailabilityProfile,
 ): Promise<void> {
-  await AsyncStorage.setItem(AVAILABILITY_PROFILE_KEY, JSON.stringify(profile));
+  const { error } = await getSupabaseClient()
+    .from('availability_profiles')
+    .upsert({ user_id: userId, profile }, { onConflict: 'user_id' });
+  if (error) throw error;
 }
 
 function normalizeProfile(value: unknown): AvailabilityProfile {

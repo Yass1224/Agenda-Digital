@@ -5,20 +5,25 @@ import {
 } from '../services/availabilityProfileStorage';
 import type { AvailabilityProfile } from '../types/availabilityProfile';
 
-export function useAvailabilityProfile() {
+export function useAvailabilityProfile(userId: string) {
   const [profile, setProfile] = useState<AvailabilityProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   useEffect(() => {
     let isActive = true;
 
-    loadAvailabilityProfile()
+    loadAvailabilityProfile(userId)
       .then((savedProfile) => {
         if (isActive) setProfile(savedProfile);
       })
-      .catch(() => {
-        if (isActive) setLoadError(true);
+      .catch((error: unknown) => {
+        if (isActive) {
+          setLoadError(
+            error instanceof Error ? error.message : 'No se pudo cargar el horario guardado.',
+          );
+        }
       })
       .finally(() => {
         if (isActive) setIsLoading(false);
@@ -27,13 +32,23 @@ export function useAvailabilityProfile() {
     return () => {
       isActive = false;
     };
-  }, []);
+  }, [userId, loadAttempt]);
 
   async function saveProfile(nextProfile: AvailabilityProfile) {
-    await persistAvailabilityProfile(nextProfile);
+    await persistAvailabilityProfile(userId, nextProfile);
     setProfile(nextProfile);
-    setLoadError(false);
+    setLoadError('');
   }
 
-  return { profile, isLoading, loadError, saveProfile };
+  return {
+    profile,
+    isLoading,
+    loadError,
+    retryLoad: () => {
+      setIsLoading(true);
+      setLoadError('');
+      setLoadAttempt((attempt) => attempt + 1);
+    },
+    saveProfile,
+  };
 }
