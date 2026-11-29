@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import { ReminderSettings } from '../notifications/ReminderSettings';
+import type { ReminderTiming } from '../../hooks/useTaskReminders';
 import {
   Animated,
   Modal,
@@ -39,6 +41,17 @@ type TodayAgendaProps = {
   calendarSyncError: string;
   onToggleCalendarSync: (enabled: boolean) => void;
   onRefreshCalendar: () => void;
+  remindersEnabled: boolean;
+  reminderTiming: ReminderTiming;
+  reminderCustomMinutes: number;
+  remindersLoading: boolean;
+  remindersSaving: boolean;
+  remindersError: string;
+  onToggleReminders: (enabled: boolean) => void;
+  onSaveReminderTiming: (
+    timing: ReminderTiming,
+    customMinutes: number,
+  ) => Promise<boolean>;
 };
 
 export function TodayAgenda({
@@ -55,6 +68,14 @@ export function TodayAgenda({
   calendarSyncError,
   onToggleCalendarSync,
   onRefreshCalendar,
+  remindersEnabled,
+  reminderTiming,
+  reminderCustomMinutes,
+  remindersLoading,
+  remindersSaving,
+  remindersError,
+  onToggleReminders,
+  onSaveReminderTiming,
 }: TodayAgendaProps) {
   const [agendaMessage, setAgendaMessage] = useState('');
   const [isExtensionPanelVisible, setIsExtensionPanelVisible] = useState(false);
@@ -149,46 +170,6 @@ export function TodayAgenda({
       >
         <Text style={styles.reorganizeButtonText}>Reajustar agenda</Text>
       </Pressable>
-      <View style={styles.calendarSyncCard}>
-        <View style={styles.calendarSyncDetails}>
-          <Text style={styles.calendarSyncTitle}>Calendario del teléfono</Text>
-          <Text style={styles.calendarSyncCaption}>
-            {calendarSyncLoading
-              ? 'Leyendo eventos…'
-              : calendarSyncEnabled
-                ? `${calendarEvents.length} ${calendarEvents.length === 1 ? 'evento' : 'eventos'} de hoy`
-                : 'Incluye tus compromisos al organizar'}
-          </Text>
-        </View>
-        <Switch
-          accessibilityLabel="Sincronizar calendario del teléfono"
-          disabled={calendarSyncLoading}
-          onValueChange={onToggleCalendarSync}
-          trackColor={{ false: '#CDD2C8', true: '#8BA98D' }}
-          value={calendarSyncEnabled}
-        />
-      </View>
-      {calendarSyncEnabled ? (
-        <Pressable
-          accessibilityRole="button"
-          disabled={calendarSyncLoading}
-          onPress={onRefreshCalendar}
-          style={({ pressed }) => [
-            styles.refreshCalendarButton,
-            pressed && !calendarSyncLoading && styles.refreshCalendarPressed,
-            calendarSyncLoading && styles.refreshCalendarDisabled,
-          ]}
-        >
-          <Text style={styles.refreshCalendarText}>
-            {calendarSyncLoading ? 'Actualizando eventos…' : 'Actualizar eventos'}
-          </Text>
-        </Pressable>
-      ) : null}
-      {calendarSyncError ? (
-        <Text accessibilityRole="alert" style={styles.calendarSyncError}>
-          {calendarSyncError}
-        </Text>
-      ) : null}
       {agendaMessage ? (
         <Text accessibilityLiveRegion="polite" style={styles.organizeMessage}>
           {agendaMessage}
@@ -382,6 +363,63 @@ export function TodayAgenda({
               task={task}
             />
           ))
+        )}
+
+        <Text style={styles.timelineTitle}>Preferencias de agenda</Text>
+        <View style={styles.calendarSyncCard}>
+          <View style={styles.calendarSyncDetails}>
+            <Text style={styles.calendarSyncTitle}>Calendario del teléfono</Text>
+            <Text style={styles.calendarSyncCaption}>
+              {calendarSyncLoading
+                ? 'Leyendo eventos…'
+                : calendarSyncEnabled
+                  ? `${calendarEvents.length} ${calendarEvents.length === 1 ? 'evento' : 'eventos'} de hoy`
+                  : 'Incluye tus compromisos al organizar'}
+            </Text>
+          </View>
+          <Switch
+            accessibilityLabel="Sincronizar calendario del teléfono"
+            disabled={calendarSyncLoading}
+            onValueChange={onToggleCalendarSync}
+            trackColor={{ false: '#CDD2C8', true: '#8BA98D' }}
+            value={calendarSyncEnabled}
+          />
+        </View>
+        {calendarSyncEnabled ? (
+          <Pressable
+            accessibilityRole="button"
+            disabled={calendarSyncLoading}
+            onPress={onRefreshCalendar}
+            style={({ pressed }) => [
+              styles.refreshCalendarButton,
+              pressed && !calendarSyncLoading && styles.refreshCalendarPressed,
+              calendarSyncLoading && styles.refreshCalendarDisabled,
+            ]}
+          >
+            <Text style={styles.refreshCalendarText}>
+              {calendarSyncLoading ? 'Actualizando eventos…' : 'Actualizar eventos'}
+            </Text>
+          </Pressable>
+        ) : null}
+        {calendarSyncError ? (
+          <Text accessibilityRole="alert" style={styles.calendarSyncError}>
+            {calendarSyncError}
+          </Text>
+        ) : null}
+        {remindersLoading ? (
+          <View style={styles.reminderLoadingCard}>
+            <Text style={styles.calendarSyncCaption}>Cargando preferencias de recordatorio…</Text>
+          </View>
+        ) : (
+          <ReminderSettings
+            customMinutes={reminderCustomMinutes}
+            enabled={remindersEnabled}
+            error={remindersError}
+            isSaving={remindersSaving}
+            onEnabledChange={onToggleReminders}
+            onSaveTiming={onSaveReminderTiming}
+            timing={reminderTiming}
+          />
         )}
       </ScrollView>
     </View>
@@ -587,6 +625,16 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     marginBottom: 8,
     marginTop: 4,
+  },
+  reminderLoadingCard: {
+    backgroundColor: '#FFFFFF',
+    borderColor: '#E1E3DA',
+    borderRadius: 9,
+    borderWidth: 1,
+    justifyContent: 'center',
+    marginBottom: 8,
+    minHeight: 62,
+    paddingHorizontal: 12,
   },
   organizeMessage: {
     color: '#35563F',
