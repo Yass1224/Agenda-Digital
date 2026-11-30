@@ -12,6 +12,10 @@ import {
 } from 'react-native';
 import { AvailabilityProfileForm } from './src/components/profile/AvailabilityProfileForm';
 import { AuthenticationScreen } from './src/components/auth/AuthenticationScreen';
+import {
+  FloatingNavigation,
+  type AgendaSection,
+} from './src/components/navigation/FloatingNavigation';
 import { useTaskReminders } from './src/hooks/useTaskReminders';
 import { TaskComposer } from './src/components/tasks/TaskComposer';
 import { TaskList } from './src/components/tasks/TaskList';
@@ -99,7 +103,7 @@ function AgendaWorkspace({ userId, userEmail, onSignOut }: AgendaWorkspaceProps)
   );
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [showSavedMessage, setShowSavedMessage] = useState(false);
-  const [activeScreen, setActiveScreen] = useState<'pending' | 'today'>('pending');
+  const [activeScreen, setActiveScreen] = useState<AgendaSection>('pending');
   const [accountError, setAccountError] = useState('');
 
   if (areTasksLoading || isProfileLoading) {
@@ -267,38 +271,6 @@ function AgendaWorkspace({ userId, userEmail, onSignOut }: AgendaWorkspaceProps)
             No se pudieron sincronizar tus tareas: {tasksSyncError}
           </Text>
         ) : null}
-        <View style={styles.screenTabs}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ selected: activeScreen === 'pending' }}
-            onPress={() => setActiveScreen('pending')}
-            style={[styles.screenTab, activeScreen === 'pending' && styles.screenTabActive]}
-          >
-            <Text
-              style={[
-                styles.screenTabText,
-                activeScreen === 'pending' && styles.screenTabTextActive,
-              ]}
-            >
-              Pendientes ({pendingTasks.length})
-            </Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ selected: activeScreen === 'today' }}
-            onPress={() => setActiveScreen('today')}
-            style={[styles.screenTab, activeScreen === 'today' && styles.screenTabActive]}
-          >
-            <Text
-              style={[
-                styles.screenTabText,
-                activeScreen === 'today' && styles.screenTabTextActive,
-              ]}
-            >
-              Agenda de hoy ({todayTasks.length})
-            </Text>
-          </Pressable>
-        </View>
         {activeScreen === 'pending' ? (
           <>
             <TaskComposer onAddTask={addTask} />
@@ -335,6 +307,12 @@ function AgendaWorkspace({ userId, userEmail, onSignOut }: AgendaWorkspaceProps)
             onSaveReminderTiming={taskReminders.saveReminderTiming}
           />
         )}
+        <FloatingNavigation
+          activeSection={activeScreen}
+          onSelect={setActiveScreen}
+          pendingCount={pendingTasks.length}
+          todayCount={todayTasks.length}
+        />
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -459,37 +437,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     textAlign: 'center',
-  },
-  screenTabs: {
-    backgroundColor: '#E9E8E1',
-    borderColor: '#DFE1D8',
-    borderRadius: 12,
-    borderWidth: 1,
-    flexDirection: 'row',
-    marginBottom: 14,
-    padding: 4,
-  },
-  screenTab: {
-    alignItems: 'center',
-    borderRadius: 9,
-    flex: 1,
-    justifyContent: 'center',
-    minHeight: 42,
-    paddingHorizontal: 8,
-  },
-  screenTabActive: {
-    backgroundColor: '#FFFFFF',
-    borderColor: '#CDD8CC',
-    borderWidth: 1,
-  },
-  screenTabText: {
-    color: '#68756A',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  screenTabTextActive: {
-    color: '#35563F',
-    fontWeight: '700',
   },
   editButton: {
     alignItems: 'center',
