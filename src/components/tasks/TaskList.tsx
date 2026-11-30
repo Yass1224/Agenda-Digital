@@ -102,7 +102,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
   },
   taskList: {
-    paddingBottom: 24,
+    paddingBottom: 112,
   },
   completedSection: {
     paddingBottom: 28,
@@ -146,6 +146,7 @@ const styles = StyleSheet.create({
   },
   emptyList: {
     flexGrow: 1,
+    paddingBottom: 112,
   },
   emptyState: {
     alignItems: 'center',

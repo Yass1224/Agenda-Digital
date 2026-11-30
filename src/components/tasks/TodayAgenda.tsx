@@ -878,7 +878,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   scrollContent: {
-    paddingBottom: 28,
+    paddingBottom: 112,
   },
   sectionHeaderRow: {
     alignItems: 'center',
