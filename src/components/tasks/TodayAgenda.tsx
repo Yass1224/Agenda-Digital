@@ -30,10 +30,13 @@ const DAY_HEIGHT = 24 * HOUR_HEIGHT;
 type TodayAgendaProps = {
   tasks: Task[];
   profile: AvailabilityProfile;
+  externalMessage?: string;
   onOrganize: () => number;
   onExtendTask: (taskId: number, additionalMinutes: number) => number;
   onReturnToPending: (taskId: number) => void;
   onToggleCompleted: (taskId: number) => void;
+  onStartTaskCountdown: (taskId: number) => void;
+  onPostponeTaskAlert: (taskId: number, snoozeMinutes?: number) => void;
   calendarEvents: NativeCalendarEvent[];
   calendarBlocks: CalendarScheduleBlock[];
   calendarSyncEnabled: boolean;
@@ -57,10 +60,13 @@ type TodayAgendaProps = {
 export function TodayAgenda({
   tasks,
   profile,
+  externalMessage = '',
   onOrganize,
   onExtendTask,
   onReturnToPending,
   onToggleCompleted,
+  onStartTaskCountdown,
+  onPostponeTaskAlert,
   calendarEvents,
   calendarBlocks,
   calendarSyncEnabled,
@@ -82,6 +88,8 @@ export function TodayAgenda({
   const [selectedTaskId, setSelectedTaskId] = useState<number | null>(null);
   const [additionalMinutes, setAdditionalMinutes] = useState('30');
   const [extensionError, setExtensionError] = useState('');
+  const visibleMessage = externalMessage || agendaMessage;
+
   const todayLabel = new Intl.DateTimeFormat('es-MX', {
     weekday: 'long',
     day: 'numeric',
@@ -180,10 +188,10 @@ export function TodayAgenda({
             Reajustar agenda
           </Text>
         </Pressable>
-        {agendaMessage ? (
+        {visibleMessage ? (
           <View style={styles.messageBanner}>
             <Text accessibilityLiveRegion="polite" style={styles.organizeMessage}>
-              {agendaMessage}
+              {visibleMessage}
             </Text>
           </View>
         ) : null}
@@ -391,7 +399,15 @@ export function TodayAgenda({
             <TodayTaskCard
               index={index}
               key={task.id}
+              onPostponeAlert={(taskId) => {
+                onPostponeTaskAlert(taskId, 10);
+                setAgendaMessage(`Alerta de "${task.title}" pospuesta 10 minutos.`);
+              }}
               onReturnToPending={onReturnToPending}
+              onStartCountdown={(taskId) => {
+                onStartTaskCountdown(taskId);
+                setAgendaMessage(`Conteo iniciado para "${task.title}".`);
+              }}
               onToggleCompleted={onToggleCompleted}
               task={task}
             />
@@ -465,6 +481,8 @@ type TodayTaskCardProps = {
   task: Task;
   onReturnToPending: (taskId: number) => void;
   onToggleCompleted: (taskId: number) => void;
+  onStartCountdown: (taskId: number) => void;
+  onPostponeAlert: (taskId: number) => void;
 };
 
 function TodayTaskCard({
@@ -472,9 +490,12 @@ function TodayTaskCard({
   task,
   onReturnToPending,
   onToggleCompleted,
+  onStartCountdown,
+  onPostponeAlert,
 }: TodayTaskCardProps) {
   const [translateX] = useState(() => new Animated.Value(0));
   const hasSchedule = Boolean(task.startTime && task.endTime);
+  const isInProgress = !task.completed && task.status === 'in_progress';
   const panResponder = useMemo(
     () =>
       PanResponder.create({
@@ -503,6 +524,14 @@ function TodayTaskCard({
     [onReturnToPending, task.id, translateX],
   );
 
+  const badgeLabel = task.completed
+    ? 'Completada'
+    : isInProgress
+      ? 'En proceso'
+      : hasSchedule
+        ? 'Agendada'
+        : 'Sin espacio';
+
   return (
     <View style={styles.taskSwipeContainer}>
       <View style={styles.swipeAction}>
@@ -513,7 +542,8 @@ function TodayTaskCard({
         style={[
           styles.taskCard,
           task.completed && styles.taskCardCompleted,
-          !task.completed && !hasSchedule && styles.taskCardUnscheduled,
+          isInProgress && styles.taskCardInProgress,
+          !task.completed && !isInProgress && !hasSchedule && styles.taskCardUnscheduled,
           { transform: [{ translateX }] },
         ]}
       >
@@ -546,9 +576,11 @@ function TodayTaskCard({
                 styles.taskStateBadge,
                 task.completed
                   ? styles.stateBadgeCompleted
-                  : hasSchedule
-                    ? styles.stateBadgeScheduled
-                    : styles.stateBadgeUnscheduled,
+                  : isInProgress
+                    ? styles.stateBadgeInProgress
+                    : hasSchedule
+                      ? styles.stateBadgeScheduled
+                      : styles.stateBadgeUnscheduled,
               ]}
             >
               <Text
@@ -556,19 +588,21 @@ function TodayTaskCard({
                   styles.taskStateText,
                   task.completed
                     ? styles.stateTextCompleted
-                    : hasSchedule
-                      ? styles.stateTextScheduled
-                      : styles.stateTextUnscheduled,
+                    : isInProgress
+                      ? styles.stateTextInProgress
+                      : hasSchedule
+                        ? styles.stateTextScheduled
+                        : styles.stateTextUnscheduled,
                 ]}
               >
-                {task.completed ? 'Completada' : hasSchedule ? 'Agendada' : 'Sin espacio'}
+                {badgeLabel}
               </Text>
             </View>
           </View>
           <Text
             style={[
               styles.taskTime,
-              !hasSchedule && !task.completed && styles.taskTimeUnscheduled,
+              !hasSchedule && !task.completed && !isInProgress && styles.taskTimeUnscheduled,
             ]}
           >
             {hasSchedule
@@ -576,22 +610,59 @@ function TodayTaskCard({
               : 'Sin espacio disponible'}
             {'  ·  '}
             {task.durationMinutes} min
+            {isInProgress && task.startedAt
+              ? `  ·  Conteo desde ${formatStartedTime(task.startedAt)}`
+              : ''}
           </Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Hacer otro día la tarea ${task.title}`}
-            onPress={() => onReturnToPending(task.id)}
-            style={({ pressed }) => [
-              styles.returnTaskButton,
-              pressed && styles.returnTaskButtonPressed,
-            ]}
-          >
-            <Text style={styles.returnTaskButtonText}>Hacer otro día</Text>
-          </Pressable>
+          <View style={styles.cardActionsRow}>
+            {!task.completed && !isInProgress ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Iniciar conteo de ${task.title}`}
+                onPress={() => onStartCountdown(task.id)}
+                style={({ pressed }) => [
+                  styles.startCountdownButton,
+                  pressed && styles.startCountdownButtonPressed,
+                ]}
+              >
+                <Text style={styles.startCountdownButtonText}>Iniciar conteo</Text>
+              </Pressable>
+            ) : null}
+            {!task.completed ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Posponer alerta de ${task.title}`}
+                onPress={() => onPostponeAlert(task.id)}
+                style={({ pressed }) => [
+                  styles.snoozeAlertButton,
+                  pressed && styles.snoozeAlertButtonPressed,
+                ]}
+              >
+                <Text style={styles.snoozeAlertButtonText}>Posponer 10m</Text>
+              </Pressable>
+            ) : null}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Hacer otro día la tarea ${task.title}`}
+              onPress={() => onReturnToPending(task.id)}
+              style={({ pressed }) => [
+                styles.returnTaskButton,
+                pressed && styles.returnTaskButtonPressed,
+              ]}
+            >
+              <Text style={styles.returnTaskButtonText}>Hacer otro día</Text>
+            </Pressable>
+          </View>
         </View>
       </Animated.View>
     </View>
   );
+}
+
+function formatStartedTime(isoString: string): string {
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return '';
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
 const styles = StyleSheet.create({
@@ -1070,6 +1141,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#F3F5F1',
     borderColor: '#DFE3DC',
   },
+  taskCardInProgress: {
+    backgroundColor: '#F6FAF6',
+    borderColor: '#8BA98D',
+  },
   taskCardUnscheduled: {
     borderColor: '#ECC4B7',
   },
@@ -1152,6 +1227,9 @@ const styles = StyleSheet.create({
   stateBadgeScheduled: {
     backgroundColor: '#E8EDE4',
   },
+  stateBadgeInProgress: {
+    backgroundColor: '#DCE9DB',
+  },
   stateBadgeUnscheduled: {
     backgroundColor: '#F8DED4',
   },
@@ -1164,6 +1242,9 @@ const styles = StyleSheet.create({
   },
   stateTextScheduled: {
     color: '#35563F',
+  },
+  stateTextInProgress: {
+    color: '#274932',
   },
   stateTextUnscheduled: {
     color: '#9A382A',
@@ -1180,13 +1261,49 @@ const styles = StyleSheet.create({
     color: '#9A382A',
     fontWeight: '600',
   },
+  cardActionsRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 8,
+  },
+  startCountdownButton: {
+    backgroundColor: '#35563F',
+    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  startCountdownButtonPressed: {
+    backgroundColor: '#274230',
+  },
+  startCountdownButtonText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  snoozeAlertButton: {
+    backgroundColor: '#F8DED4',
+    borderColor: '#E5B7A6',
+    borderRadius: 6,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  snoozeAlertButtonPressed: {
+    backgroundColor: '#F2CBB8',
+  },
+  snoozeAlertButtonText: {
+    color: '#9A382A',
+    fontSize: 11,
+    fontWeight: '700',
+  },
   returnTaskButton: {
     alignSelf: 'flex-start',
     backgroundColor: '#E8EDE4',
     borderColor: '#CDD8CC',
     borderRadius: 6,
     borderWidth: 1,
-    marginTop: 8,
     paddingHorizontal: 10,
     paddingVertical: 6,
   },

@@ -1,4 +1,4 @@
-import type { Task } from '../types/task';
+import type { Task, TaskStatus } from '../types/task';
 import { getSupabaseClient } from './supabase';
 
 export async function loadTasks(userId: string): Promise<Task[]> {
@@ -44,11 +44,19 @@ function parseTask(value: unknown): Task {
     throw new Error('Una tarea guardada tiene un formato inválido.');
   }
 
+  const parsedStatus: TaskStatus = value.completed
+    ? 'completed'
+    : value.status === 'in_progress' || value.status === 'pending'
+      ? value.status
+      : 'pending';
+
   return {
     id,
     title: value.title,
     durationMinutes: value.duration_minutes,
     completed: value.completed,
+    status: parsedStatus,
+    ...(typeof value.started_at === 'string' && { startedAt: value.started_at }),
     ...(typeof value.scheduled_date === 'string' && { scheduledDate: value.scheduled_date }),
     ...(typeof value.start_time === 'string' && { startTime: value.start_time }),
     ...(typeof value.end_time === 'string' && { endTime: value.end_time }),

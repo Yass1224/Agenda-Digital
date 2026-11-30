@@ -1,5 +1,5 @@
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -23,8 +23,13 @@ import { useTasks } from './src/hooks/useTasks';
 import {
   getAvailableMinutes,
   getCalendarScheduleBlocks,
+  timeToMinutes,
 } from './src/utils/daySchedule';
 import { isSupabaseConfigured } from './src/services/supabase';
+import {
+  rescheduleTaskReminderForLater,
+  subscribeToTaskReminderResponses,
+} from './src/services/taskReminders';
 
 export default function App() {
   const auth = useAuth();
@@ -70,6 +75,7 @@ type AgendaWorkspaceProps = {
 
 function AgendaWorkspace({ userId, userEmail, onSignOut }: AgendaWorkspaceProps) {
   const {
+    tasks,
     pendingTasks,
     todayTasks,
     completedTasks,
@@ -77,6 +83,8 @@ function AgendaWorkspace({ userId, userEmail, onSignOut }: AgendaWorkspaceProps)
     moveTaskToToday,
     returnTaskToPending,
     toggleTaskCompleted,
+    startTaskCountdown,
+    postponeTask,
     organizeToday,
     extendTodayTask,
     isLoading: areTasksLoading,
@@ -101,6 +109,48 @@ function AgendaWorkspace({ userId, userEmail, onSignOut }: AgendaWorkspaceProps)
   const [showSavedMessage, setShowSavedMessage] = useState(false);
   const [activeScreen, setActiveScreen] = useState<'pending' | 'today'>('pending');
   const [accountError, setAccountError] = useState('');
+  const [alertFeedbackMessage, setAlertFeedbackMessage] = useState('');
+
+  const handlePostponeTaskAlert = useCallback(
+    (taskId: number, snoozeMinutes = 10) => {
+      const targetTask = tasks.find((task) => task.id === taskId);
+      postponeTask(taskId, snoozeMinutes);
+      if (targetTask) {
+        void rescheduleTaskReminderForLater(
+          {
+            ...targetTask,
+            startTime: targetTask.startTime
+              ? addMinutesToTimeString(targetTask.startTime, snoozeMinutes)
+              : targetTask.startTime,
+            endTime: targetTask.endTime
+              ? addMinutesToTimeString(targetTask.endTime, snoozeMinutes)
+              : targetTask.endTime,
+          },
+          snoozeMinutes,
+        );
+      }
+    },
+    [postponeTask, tasks],
+  );
+
+  useEffect(() => {
+    return subscribeToTaskReminderResponses((action) => {
+      const targetTask = tasks.find((task) => task.id === action.taskId);
+      if (!targetTask) return;
+
+      if (action.type === 'start') {
+        startTaskCountdown(targetTask.id);
+        setActiveScreen('today');
+        setAlertFeedbackMessage(`Conteo iniciado para "${targetTask.title}".`);
+      } else if (action.type === 'snooze') {
+        handlePostponeTaskAlert(targetTask.id, action.snoozeMinutes);
+        setActiveScreen('today');
+        setAlertFeedbackMessage(
+          `Alerta de "${targetTask.title}" pospuesta ${action.snoozeMinutes} minutos.`,
+        );
+      }
+    });
+  }, [handlePostponeTaskAlert, startTaskCountdown, tasks]);
 
   if (areTasksLoading || isProfileLoading) {
     return (
@@ -310,12 +360,15 @@ function AgendaWorkspace({ userId, userEmail, onSignOut }: AgendaWorkspaceProps)
           </>
         ) : (
           <TodayAgenda
+            externalMessage={alertFeedbackMessage}
             onOrganize={() => organizeToday(profile, calendarBlocks)}
             onExtendTask={(taskId, additionalMinutes) =>
               extendTodayTask(taskId, additionalMinutes, profile, calendarBlocks)
             }
             onReturnToPending={returnTaskToPending}
             onToggleCompleted={toggleTaskCompleted}
+            onStartTaskCountdown={startTaskCountdown}
+            onPostponeTaskAlert={handlePostponeTaskAlert}
             profile={profile}
             tasks={todayTasks}
             calendarEvents={nativeCalendar.events}
@@ -338,6 +391,14 @@ function AgendaWorkspace({ userId, userEmail, onSignOut }: AgendaWorkspaceProps)
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
+}
+
+function addMinutesToTimeString(time: string, minutesToAdd: number): string {
+  const totalMinutes = timeToMinutes(time) + minutesToAdd;
+  const clamped = Math.max(0, Math.min(totalMinutes, 23 * 60 + 59));
+  const hours = String(Math.floor(clamped / 60)).padStart(2, '0');
+  const mins = String(clamped % 60).padStart(2, '0');
+  return `${hours}:${mins}`;
 }
 
 const styles = StyleSheet.create({

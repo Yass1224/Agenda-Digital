@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AvailabilityProfile } from '../types/availabilityProfile';
 import type { Task } from '../types/task';
 import { loadTasks, saveTasks } from '../services/taskStorage';
@@ -84,14 +84,29 @@ export function useTasks(userId: string) {
         (nextId, task) => Math.max(nextId, task.id + 1),
         Date.now(),
       );
-      return [...currentTasks, { id, title: trimmedTitle, durationMinutes, completed: false }];
+      return [
+        ...currentTasks,
+        {
+          id,
+          title: trimmedTitle,
+          durationMinutes,
+          completed: false,
+          status: 'pending',
+        },
+      ];
     });
   }
 
   function moveTaskToToday(taskId: number) {
     setTasks((currentTasks) =>
       currentTasks.map((task) =>
-        task.id === taskId ? { ...task, scheduledDate: todayDate } : task,
+        task.id === taskId
+          ? {
+              ...task,
+              scheduledDate: todayDate,
+              status: task.completed ? 'completed' : (task.status ?? 'pending'),
+            }
+          : task,
       ),
     );
   }
@@ -100,19 +115,71 @@ export function useTasks(userId: string) {
     setTasks((currentTasks) =>
       currentTasks.map((task) =>
         task.id === taskId
-          ? { ...task, scheduledDate: undefined, startTime: undefined, endTime: undefined }
-          : task
-      )
+          ? {
+              ...task,
+              scheduledDate: undefined,
+              startTime: undefined,
+              endTime: undefined,
+              status: 'pending',
+              startedAt: undefined,
+            }
+          : task,
+      ),
     );
   }
 
   function toggleTaskCompleted(taskId: number) {
     setTasks((currentTasks) =>
-      currentTasks.map((task) =>
-        task.id === taskId ? { ...task, completed: !task.completed } : task,
-      ),
+      currentTasks.map((task) => {
+        if (task.id !== taskId) return task;
+        const nextCompleted = !task.completed;
+        return {
+          ...task,
+          completed: nextCompleted,
+          status: nextCompleted ? 'completed' : 'pending',
+          startedAt: nextCompleted ? undefined : task.startedAt,
+        };
+      }),
     );
   }
+
+  const startTaskCountdown = useCallback((taskId: number) => {
+    const startedAt = new Date().toISOString();
+    setTasks((currentTasks) =>
+      currentTasks.map((task) =>
+        task.id === taskId
+          ? {
+              ...task,
+              completed: false,
+              status: 'in_progress',
+              startedAt: task.startedAt ?? startedAt,
+            }
+          : task,
+      ),
+    );
+  }, []);
+
+  const postponeTask = useCallback((taskId: number, snoozeMinutes = 10) => {
+    setTasks((currentTasks) =>
+      currentTasks.map((task) => {
+        if (task.id !== taskId) return task;
+        const nextStartTime = task.startTime
+          ? addMinutesToTimeString(task.startTime, snoozeMinutes)
+          : task.startTime;
+        const nextEndTime = task.endTime
+          ? addMinutesToTimeString(task.endTime, snoozeMinutes)
+          : task.endTime;
+        return {
+          ...task,
+          completed: false,
+          status: 'pending',
+          startedAt: undefined,
+          startTime: nextStartTime,
+          endTime: nextEndTime,
+        };
+      }),
+    );
+  }, []);
 
   function organizeToday(
     profile: AvailabilityProfile,
@@ -175,6 +242,7 @@ export function useTasks(userId: string) {
   }
 
   return {
+    tasks,
     pendingTasks,
     todayTasks,
     completedTasks,
@@ -191,9 +259,19 @@ export function useTasks(userId: string) {
     moveTaskToToday,
     returnTaskToPending,
     toggleTaskCompleted,
+    startTaskCountdown,
+    postponeTask,
     organizeToday,
     extendTodayTask,
   };
+}
+
+function addMinutesToTimeString(time: string, minutesToAdd: number): string {
+  const totalMinutes = timeToMinutes(time) + minutesToAdd;
+  const clamped = Math.max(0, Math.min(totalMinutes, 23 * 60 + 59));
+  const hours = String(Math.floor(clamped / 60)).padStart(2, '0');
+  const mins = String(clamped % 60).padStart(2, '0');
+  return `${hours}:${mins}`;
 }
 
 function getErrorMessage(error: unknown): string {

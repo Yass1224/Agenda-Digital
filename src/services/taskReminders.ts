@@ -9,6 +9,13 @@ import type { Task } from '../types/task';
 
 const TASK_REMINDER_SOURCE = 'agenda-digital-task-reminder';
 const ANDROID_CHANNEL_ID = 'task-reminders';
+export const TASK_REMINDER_CATEGORY_ID = 'task-start-alert';
+export const TASK_ACTION_START = 'START_TASK_COUNTDOWN';
+export const TASK_ACTION_SNOOZE = 'SNOOZE_TASK_ALERT';
+
+export type TaskReminderAction =
+  | { type: 'start'; taskId: number }
+  | { type: 'snooze'; taskId: number; snoozeMinutes: number };
 
 if (Platform.OS === 'ios' || Platform.OS === 'android') {
   Notifications.setNotificationHandler({
@@ -23,6 +30,27 @@ if (Platform.OS === 'ios' || Platform.OS === 'android') {
 
 let reconciliationQueue: Promise<void> = Promise.resolve();
 
+export async function ensureTaskReminderCategory(): Promise<void> {
+  if (Platform.OS !== 'ios' && Platform.OS !== 'android') return;
+
+  await Notifications.setNotificationCategoryAsync(TASK_REMINDER_CATEGORY_ID, [
+    {
+      identifier: TASK_ACTION_START,
+      buttonTitle: 'Iniciar conteo',
+      options: {
+        opensAppToForeground: true,
+      },
+    },
+    {
+      identifier: TASK_ACTION_SNOOZE,
+      buttonTitle: 'Posponer 10 min',
+      options: {
+        opensAppToForeground: false,
+      },
+    },
+  ]);
+}
+
 export function requestTaskReminderPermissions(): Promise<boolean> {
   return runOnMobile(async () => {
     if (Platform.OS === 'android') {
@@ -32,6 +60,8 @@ export function requestTaskReminderPermissions(): Promise<boolean> {
         vibrationPattern: [0, 250, 250, 250],
       });
     }
+
+    await ensureTaskReminderCategory();
 
     const permission = await Notifications.getPermissionsAsync();
     if (hasNotificationPermission(permission)) return true;
@@ -61,6 +91,83 @@ export function reconcileTaskReminders(
     () => undefined,
   );
   return reconciliation;
+}
+
+export async function rescheduleTaskReminderForLater(
+  task: Task,
+  snoozeMinutes = 10,
+): Promise<void> {
+  if (Platform.OS !== 'ios' && Platform.OS !== 'android') return;
+
+  await ensureTaskReminderCategory();
+
+  const existing = await Notifications.getAllScheduledNotificationsAsync();
+  await Promise.all(
+    existing
+      .filter(
+        ({ content }) =>
+          content.data?.source === TASK_REMINDER_SOURCE &&
+          content.data?.taskId === task.id,
+      )
+      .map(({ identifier }) => Notifications.cancelScheduledNotificationAsync(identifier)),
+  );
+
+  const triggerDate = new Date(Date.now() + snoozeMinutes * 60_000);
+  await Notifications.scheduleNotificationAsync({
+    content: {
+      title: 'Recordatorio pospuesto',
+      body: `${task.title} se reprogramó para dentro de ${snoozeMinutes} minutos.`,
+      categoryIdentifier: TASK_REMINDER_CATEGORY_ID,
+      data: {
+        source: TASK_REMINDER_SOURCE,
+        taskId: task.id,
+        snoozed: true,
+      },
+    },
+    trigger: {
+      type: SchedulableTriggerInputTypes.DATE,
+      date: triggerDate,
+      channelId: ANDROID_CHANNEL_ID,
+    },
+  });
+}
+
+export function subscribeToTaskReminderResponses(
+  onAction: (action: TaskReminderAction) => void,
+  defaultSnoozeMinutes = 10,
+): () => void {
+  if (Platform.OS !== 'ios' && Platform.OS !== 'android') {
+    return () => undefined;
+  }
+
+  void ensureTaskReminderCategory();
+
+  const subscription = Notifications.addNotificationResponseReceivedListener(
+    (response) => {
+      const data = response.notification.request.content.data;
+      if (data?.source !== TASK_REMINDER_SOURCE) return;
+
+      const rawTaskId = data.taskId;
+      const taskId =
+        typeof rawTaskId === 'number' ? rawTaskId : Number(rawTaskId);
+      if (!Number.isFinite(taskId)) return;
+
+      if (response.actionIdentifier === TASK_ACTION_SNOOZE) {
+        onAction({
+          type: 'snooze',
+          taskId,
+          snoozeMinutes: defaultSnoozeMinutes,
+        });
+        return;
+      }
+
+      onAction({ type: 'start', taskId });
+    },
+  );
+
+  return () => {
+    subscription.remove();
+  };
 }
 
 async function reconcileReminders(
@@ -101,8 +208,11 @@ async function reconcileReminders(
     });
   }
 
+  await ensureTaskReminderCategory();
+
   const now = Date.now();
   for (const task of tasks) {
+    if (task.completed || task.status === 'in_progress') continue;
     const startDate = getTaskStartDate(task);
     if (!startDate) continue;
 
@@ -114,6 +224,7 @@ async function reconcileReminders(
       content: {
         title: 'Actividad próxima',
         body: `${task.title} comienza en ${minutesBefore} ${minuteLabel}.`,
+        categoryIdentifier: TASK_REMINDER_CATEGORY_ID,
         data: {
           source: TASK_REMINDER_SOURCE,
           taskId: task.id,
