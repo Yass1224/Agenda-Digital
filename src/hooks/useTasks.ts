@@ -8,6 +8,7 @@ import {
   timeToMinutes,
   type CalendarScheduleBlock,
 } from '../utils/daySchedule';
+import { createRequestId, logEvent, measureAsync } from '../utils/logger';
 
 export function useTasks(userId: string) {
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -21,8 +22,14 @@ export function useTasks(userId: string) {
 
   useEffect(() => {
     let isActive = true;
+    const reqId = createRequestId('tasks_load');
 
-    loadTasks(userId)
+    measureAsync({
+      msg: 'tareas_cargadas',
+      requestId: reqId,
+      data: { userId, date: todayDate },
+      run: () => loadTasks(userId),
+    })
       .then((savedTasks) => {
         if (isActive) {
           setTasks(savedTasks);
@@ -39,14 +46,23 @@ export function useTasks(userId: string) {
     return () => {
       isActive = false;
     };
-  }, [userId, loadAttempt]);
+  }, [userId, loadAttempt, todayDate]);
 
   useEffect(() => {
     if (!hasLoaded) return;
     let isActive = true;
     const tasksToSave = tasks;
+    const reqId = createRequestId('tasks_save');
+
     saveQueue.current = saveQueue.current
-      .then(() => saveTasks(userId, tasksToSave))
+      .then(() =>
+        measureAsync({
+          msg: 'tareas_sincronizadas',
+          requestId: reqId,
+          data: { userId, totalTasks: tasksToSave.length },
+          run: () => saveTasks(userId, tasksToSave),
+        }),
+      )
       .then(() => {
         if (isActive) setSyncError('');
       })
@@ -74,16 +90,35 @@ export function useTasks(userId: string) {
 
   function addTask(title: string, duration: string) {
     const trimmedTitle = title.trim();
-    if (!trimmedTitle) return;
+    if (!trimmedTitle) {
+      logEvent({
+        level: 'warn',
+        msg: 'tarea_creacion_omitida_titulo_vacio',
+        data: { userId },
+      });
+      return;
+    }
 
     const requestedDuration = Number.parseInt(duration, 10);
     const durationMinutes = requestedDuration > 0 ? requestedDuration : 30;
+    const reqId = createRequestId('task_add');
 
     setTasks((currentTasks) => {
       const id = currentTasks.reduce(
         (nextId, task) => Math.max(nextId, task.id + 1),
         Date.now(),
       );
+      logEvent({
+        level: 'info',
+        msg: 'tarea_creada',
+        requestId: reqId,
+        data: {
+          userId,
+          taskId: id,
+          durationMinutes,
+          usedDefaultDuration: !(requestedDuration > 0),
+        },
+      });
       return [
         ...currentTasks,
         {
@@ -98,41 +133,60 @@ export function useTasks(userId: string) {
   }
 
   function moveTaskToToday(taskId: number) {
+    const reqId = createRequestId('task_move_today');
     setTasks((currentTasks) =>
-      currentTasks.map((task) =>
-        task.id === taskId
-          ? {
-              ...task,
-              scheduledDate: todayDate,
-              status: task.completed ? 'completed' : (task.status ?? 'pending'),
-            }
-          : task,
-      ),
+      currentTasks.map((task) => {
+        if (task.id !== taskId) return task;
+        logEvent({
+          level: 'info',
+          msg: 'tarea_movida_a_hoy',
+          requestId: reqId,
+          data: { userId, taskId, scheduledDate: todayDate },
+        });
+        return {
+          ...task,
+          scheduledDate: todayDate,
+          status: task.completed ? 'completed' : (task.status ?? 'pending'),
+        };
+      }),
     );
   }
 
   function returnTaskToPending(taskId: number) {
+    const reqId = createRequestId('task_return_pending');
     setTasks((currentTasks) =>
-      currentTasks.map((task) =>
-        task.id === taskId
-          ? {
-              ...task,
-              scheduledDate: undefined,
-              startTime: undefined,
-              endTime: undefined,
-              status: 'pending',
-              startedAt: undefined,
-            }
-          : task,
-      ),
+      currentTasks.map((task) => {
+        if (task.id !== taskId) return task;
+        logEvent({
+          level: 'info',
+          msg: 'tarea_devuelta_a_pendientes',
+          requestId: reqId,
+          data: { userId, taskId },
+        });
+        return {
+          ...task,
+          scheduledDate: undefined,
+          startTime: undefined,
+          endTime: undefined,
+          status: 'pending',
+          startedAt: undefined,
+        };
+      }),
     );
   }
 
   function toggleTaskCompleted(taskId: number) {
+    const reqId = createRequestId('task_toggle_completed');
     setTasks((currentTasks) =>
       currentTasks.map((task) => {
         if (task.id !== taskId) return task;
         const nextCompleted = !task.completed;
+        logEvent({
+          level: 'info',
+          msg: nextCompleted ? 'tarea_completada' : 'tarea_reabierta',
+          requestId: reqId,
+          data: { userId, taskId, completed: nextCompleted },
+        });
         return {
           ...task,
           completed: nextCompleted,
@@ -145,21 +199,28 @@ export function useTasks(userId: string) {
 
   const startTaskCountdown = useCallback((taskId: number) => {
     const startedAt = new Date().toISOString();
+    const reqId = createRequestId('task_start');
     setTasks((currentTasks) =>
-      currentTasks.map((task) =>
-        task.id === taskId
-          ? {
-              ...task,
-              completed: false,
-              status: 'in_progress',
-              startedAt: task.startedAt ?? startedAt,
-            }
-          : task,
-      ),
+      currentTasks.map((task) => {
+        if (task.id !== taskId) return task;
+        logEvent({
+          level: 'info',
+          msg: 'tarea_iniciada',
+          requestId: reqId,
+          data: { userId, taskId, startedAt: task.startedAt ?? startedAt },
+        });
+        return {
+          ...task,
+          completed: false,
+          status: 'in_progress',
+          startedAt: task.startedAt ?? startedAt,
+        };
+      }),
     );
-  }, []);
+  }, [userId]);
 
   const postponeTask = useCallback((taskId: number, snoozeMinutes = 10) => {
+    const reqId = createRequestId('task_postpone');
     setTasks((currentTasks) =>
       currentTasks.map((task) => {
         if (task.id !== taskId) return task;
@@ -169,6 +230,12 @@ export function useTasks(userId: string) {
         const nextEndTime = task.endTime
           ? addMinutesToTimeString(task.endTime, snoozeMinutes)
           : task.endTime;
+        logEvent({
+          level: 'info',
+          msg: 'tarea_pospuesta',
+          requestId: reqId,
+          data: { userId, taskId, snoozeMinutes, nextStartTime, nextEndTime },
+        });
         return {
           ...task,
           completed: false,
@@ -179,17 +246,34 @@ export function useTasks(userId: string) {
         };
       }),
     );
-  }, []);
+  }, [userId]);
 
   function organizeToday(
     profile: AvailabilityProfile,
     calendarBlocks: CalendarScheduleBlock[] = [],
   ) {
+    const reqId = createRequestId('agenda_organize');
+    const startedAt = Date.now();
     const result = organizeTasks(todayTasks, profile, calendarBlocks);
+    const duration = Date.now() - startedAt;
     const scheduledTasksById = new Map(result.tasks.map((task) => [task.id, task]));
     setTasks((currentTasks) =>
       currentTasks.map((task) => scheduledTasksById.get(task.id) ?? task),
     );
+
+    logEvent({
+      level: result.unscheduledCount > 0 ? 'warn' : 'info',
+      msg: result.unscheduledCount > 0 ? 'agenda_organizada_con_huecos_faltantes' : 'agenda_organizada',
+      requestId: reqId,
+      duracion_ms: duration,
+      data: {
+        userId,
+        totalTodayTasks: todayTasks.length,
+        unscheduledCount: result.unscheduledCount,
+        calendarBlocksCount: calendarBlocks.length,
+      },
+    });
+
     return result.unscheduledCount;
   }
 
@@ -199,6 +283,8 @@ export function useTasks(userId: string) {
     profile: AvailabilityProfile,
     calendarBlocks: CalendarScheduleBlock[] = [],
   ) {
+    const reqId = createRequestId('task_extend');
+    const startedAt = Date.now();
     const now = new Date();
     const currentMinute = now.getHours() * 60 + now.getMinutes();
     const orderedTasks = todayTasks
@@ -214,7 +300,15 @@ export function useTasks(userId: string) {
       })
       .map(({ task }) => task);
     const selectedIndex = orderedTasks.findIndex((task) => task.id === taskId);
-    if (selectedIndex === -1) return 0;
+    if (selectedIndex === -1) {
+      logEvent({
+        level: 'warn',
+        msg: 'tarea_ampliacion_no_encontrada',
+        requestId: reqId,
+        data: { userId, taskId, additionalMinutes },
+      });
+      return 0;
+    }
 
     const selectedTask = orderedTasks[selectedIndex];
     const plannedStart = selectedTask.startTime
@@ -227,6 +321,7 @@ export function useTasks(userId: string) {
         : task,
     );
     const result = reorganizeTasks(tasksToReschedule, profile, startMinute, calendarBlocks);
+    const duration = Date.now() - startedAt;
     const scheduledTasksById = new Map(result.tasks.map((task) => [task.id, task]));
     setTasks((currentTasks) =>
       currentTasks.map((task) => {
@@ -238,6 +333,21 @@ export function useTasks(userId: string) {
         return task;
       }),
     );
+
+    logEvent({
+      level: result.unscheduledCount > 0 ? 'warn' : 'info',
+      msg: 'tarea_ampliada_y_reajustada',
+      requestId: reqId,
+      duracion_ms: duration,
+      data: {
+        userId,
+        taskId,
+        additionalMinutes,
+        rescheduledCount: tasksToReschedule.length,
+        unscheduledCount: result.unscheduledCount,
+      },
+    });
+
     return result.unscheduledCount;
   }
 
@@ -250,6 +360,11 @@ export function useTasks(userId: string) {
     loadError,
     syncError,
     retryLoad: () => {
+      logEvent({
+        level: 'info',
+        msg: 'tareas_reintento_carga',
+        data: { userId },
+      });
       setIsLoading(true);
       setLoadError('');
       setHasLoaded(false);
