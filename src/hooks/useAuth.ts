@@ -50,10 +50,31 @@ export function useAuth() {
     if (error) throw error;
   }
 
-  async function signUp(email: string, password: string) {
-    const { data, error } = await getSupabaseClient().auth.signUp({ email, password });
+  async function signUp(name: string, email: string, password: string) {
+    const { data, error } = await getSupabaseClient().auth.signUp({
+      email,
+      password,
+      options: {
+        data: { full_name: name.trim() },
+      },
+    });
     if (error) throw error;
     return Boolean(data.session);
+  }
+
+  async function updateProfileName(name: string) {
+    const normalizedName = name.trim();
+    if (!normalizedName) throw new Error('Ingresa tu nombre.');
+
+    const { data, error } = await getSupabaseClient().auth.updateUser({
+      data: { full_name: normalizedName },
+    });
+    if (error) throw error;
+    if (data.user) {
+      setSession((currentSession) =>
+        currentSession ? { ...currentSession, user: data.user } : currentSession
+      );
+    }
   }
 
   async function signOut() {
@@ -61,7 +82,15 @@ export function useAuth() {
     if (error) throw error;
   }
 
-  return { session, isLoading, authError, signIn, signUp, signOut };
+  return {
+    session,
+    isLoading,
+    authError,
+    signIn,
+    signUp,
+    updateProfileName,
+    signOut,
+  };
 }
 
 function getErrorMessage(error: unknown): string {

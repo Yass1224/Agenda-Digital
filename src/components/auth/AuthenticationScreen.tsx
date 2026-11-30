@@ -16,7 +16,7 @@ type AuthenticationScreenProps = {
   isConfigured: boolean;
   initialError?: string;
   onSignIn: (email: string, password: string) => Promise<void>;
-  onSignUp: (email: string, password: string) => Promise<boolean>;
+  onSignUp: (name: string, email: string, password: string) => Promise<boolean>;
 };
 
 export function AuthenticationScreen({
@@ -26,6 +26,7 @@ export function AuthenticationScreen({
   onSignUp,
 }: AuthenticationScreenProps) {
   const [mode, setMode] = useState<'signIn' | 'signUp'>('signIn');
+  const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -37,6 +38,10 @@ export function AuthenticationScreen({
     const normalizedEmail = email.trim().toLowerCase();
     if (!normalizedEmail || !password) {
       setError('Ingresa tu correo y contraseña.');
+      return;
+    }
+    if (mode === 'signUp' && !name.trim()) {
+      setError('Ingresa tu nombre.');
       return;
     }
     if (mode === 'signUp' && password !== confirmPassword) {
@@ -51,7 +56,7 @@ export function AuthenticationScreen({
       if (mode === 'signIn') {
         await onSignIn(normalizedEmail, password);
       } else {
-        const hasSession = await onSignUp(normalizedEmail, password);
+        const hasSession = await onSignUp(name.trim(), normalizedEmail, password);
         if (!hasSession) {
           setMessage('Cuenta creada. Confirma tu correo y después inicia sesión.');
           setMode('signIn');
@@ -91,6 +96,21 @@ export function AuthenticationScreen({
           </Text>
 
           <View style={styles.form}>
+            {mode === 'signUp' ? (
+              <>
+                <Text style={styles.label}>NOMBRE</Text>
+                <TextInput
+                  accessibilityLabel="Nombre"
+                  autoCapitalize="words"
+                  autoComplete="name"
+                  onChangeText={setName}
+                  placeholder="Tu nombre"
+                  placeholderTextColor="#85877F"
+                  style={styles.input}
+                  value={name}
+                />
+              </>
+            ) : null}
             <Text style={styles.label}>CORREO ELECTRÓNICO</Text>
             <TextInput
               accessibilityLabel="Correo electrónico"

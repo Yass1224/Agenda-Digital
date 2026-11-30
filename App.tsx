@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { AvailabilityProfileForm } from './src/components/profile/AvailabilityProfileForm';
+import { UserProfileScreen } from './src/components/profile/UserProfileScreen';
 import { AuthenticationScreen } from './src/components/auth/AuthenticationScreen';
 import {
   FloatingNavigation,
@@ -61,12 +62,16 @@ export default function App() {
     );
   }
 
+  const sessionUser = auth.session.user;
   return (
     <AgendaWorkspace
-      key={auth.session.user.id}
+      key={sessionUser.id}
       onSignOut={auth.signOut}
-      userEmail={auth.session.user.email ?? ''}
-      userId={auth.session.user.id}
+      accountCreatedAt={sessionUser.created_at}
+      displayName={getUserDisplayName(sessionUser.user_metadata)}
+      onUpdateProfileName={auth.updateProfileName}
+      userEmail={sessionUser.email ?? ''}
+      userId={sessionUser.id}
     />
   );
 }
@@ -74,10 +79,20 @@ export default function App() {
 type AgendaWorkspaceProps = {
   userId: string;
   userEmail: string;
+  displayName: string;
+  accountCreatedAt: string;
+  onUpdateProfileName: (name: string) => Promise<void>;
   onSignOut: () => Promise<void>;
 };
 
-function AgendaWorkspace({ userId, userEmail, onSignOut }: AgendaWorkspaceProps) {
+function AgendaWorkspace({
+  userId,
+  userEmail,
+  displayName,
+  accountCreatedAt,
+  onUpdateProfileName,
+  onSignOut,
+}: AgendaWorkspaceProps) {
   const {
     tasks,
     pendingTasks,
@@ -112,6 +127,7 @@ function AgendaWorkspace({ userId, userEmail, onSignOut }: AgendaWorkspaceProps)
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [showSavedMessage, setShowSavedMessage] = useState(false);
   const [activeScreen, setActiveScreen] = useState<AgendaSection>('pending');
+  const [isProfileVisible, setIsProfileVisible] = useState(false);
   const [accountError, setAccountError] = useState('');
   const [alertFeedbackMessage, setAlertFeedbackMessage] = useState('');
 
@@ -205,6 +221,39 @@ function AgendaWorkspace({ userId, userEmail, onSignOut }: AgendaWorkspaceProps)
     );
   }
 
+  if (isProfileVisible && profile) {
+    return (
+      <UserProfileScreen
+        createdAt={accountCreatedAt}
+        displayName={displayName}
+        email={userEmail}
+        calendarSyncEnabled={nativeCalendar.isEnabled}
+        calendarSyncLoading={nativeCalendar.isLoading}
+        calendarSyncError={nativeCalendar.error}
+        calendarEventCount={nativeCalendar.events.length}
+        remindersEnabled={taskReminders.enabled}
+        reminderTiming={taskReminders.timing}
+        reminderCustomMinutes={taskReminders.customMinutes}
+        remindersLoading={taskReminders.isLoading}
+        remindersSaving={taskReminders.isSaving}
+        remindersError={taskReminders.error}
+        onBack={() => setIsProfileVisible(false)}
+        onEditAvailability={() => {
+          setIsProfileVisible(false);
+          setShowSavedMessage(false);
+          setIsEditingProfile(true);
+        }}
+        onToggleCalendarSync={nativeCalendar.setCalendarSyncEnabled}
+        onRefreshCalendar={nativeCalendar.refreshCalendarEvents}
+        onToggleReminders={taskReminders.setRemindersEnabled}
+        onSaveReminderTiming={taskReminders.saveReminderTiming}
+        onSaveName={onUpdateProfileName}
+        onSignOut={onSignOut}
+        profile={profile}
+      />
+    );
+  }
+
   if (!profile || isEditingProfile) {
     return (
       <SafeAreaView style={styles.safeArea}>
@@ -261,32 +310,6 @@ function AgendaWorkspace({ userId, userEmail, onSignOut }: AgendaWorkspaceProps)
             </Text>
           </View>
           <View style={styles.headerActions}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Cerrar sesión de ${userEmail}`}
-              onPress={() => {
-                setAccountError('');
-                onSignOut().catch((error: unknown) => {
-                  setAccountError(
-                    error instanceof Error ? error.message : 'No se pudo cerrar la sesión.',
-                  );
-                });
-              }}
-              style={styles.signOutButton}
-            >
-              <Text style={styles.signOutButtonText}>Salir</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Editar horario fijo"
-              onPress={() => {
-                setShowSavedMessage(false);
-                setIsEditingProfile(true);
-              }}
-              style={styles.editButton}
-            >
-              <Text style={styles.editButtonText}>Horario</Text>
-            </Pressable>
             {activeScreen === 'today' ? (
               <View
                 accessible
@@ -304,6 +327,19 @@ function AgendaWorkspace({ userId, userEmail, onSignOut }: AgendaWorkspaceProps)
                 <Text style={styles.countLabel}>PEND.</Text>
               </View>
             )}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Abrir perfil de ${displayName || userEmail}`}
+              onPress={() => setIsProfileVisible(true)}
+              style={({ pressed }) => [
+                styles.profileButton,
+                pressed && styles.profileButtonPressed,
+              ]}
+            >
+              <Text style={styles.profileButtonText}>
+                {getProfileInitial(displayName, userEmail)}
+              </Text>
+            </Pressable>
           </View>
         </View>
         {showSavedMessage ? (
@@ -346,18 +382,6 @@ function AgendaWorkspace({ userId, userEmail, onSignOut }: AgendaWorkspaceProps)
             calendarEvents={nativeCalendar.events}
             calendarBlocks={calendarBlocks}
             calendarSyncEnabled={nativeCalendar.isEnabled}
-            calendarSyncLoading={nativeCalendar.isLoading}
-            calendarSyncError={nativeCalendar.error}
-            onToggleCalendarSync={nativeCalendar.setCalendarSyncEnabled}
-            onRefreshCalendar={nativeCalendar.refreshCalendarEvents}
-            remindersEnabled={taskReminders.enabled}
-            reminderTiming={taskReminders.timing}
-            reminderCustomMinutes={taskReminders.customMinutes}
-            remindersLoading={taskReminders.isLoading}
-            remindersSaving={taskReminders.isSaving}
-            remindersError={taskReminders.error}
-            onToggleReminders={taskReminders.setRemindersEnabled}
-            onSaveReminderTiming={taskReminders.saveReminderTiming}
           />
         )}
         <FloatingNavigation
@@ -459,21 +483,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexDirection: 'row',
   },
-  signOutButton: {
+  profileButton: {
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderColor: '#E1E3DA',
-    borderRadius: 8,
+    backgroundColor: '#DCE9DB',
+    borderColor: '#CDD8CC',
+    borderRadius: 21,
     borderWidth: 1,
+    height: 42,
     justifyContent: 'center',
-    marginRight: 6,
-    minHeight: 40,
-    paddingHorizontal: 10,
+    marginLeft: 8,
+    width: 42,
   },
-  signOutButtonText: {
-    color: '#68756A',
-    fontSize: 12,
-    fontWeight: '600',
+  profileButtonPressed: {
+    backgroundColor: '#C9DCC8',
+  },
+  profileButtonText: {
+    color: '#35563F',
+    fontSize: 16,
+    fontWeight: '700',
   },
   signOutLink: {
     alignSelf: 'center',
@@ -498,22 +525,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     textAlign: 'center',
-  },
-  editButton: {
-    alignItems: 'center',
-    backgroundColor: '#E8EDE4',
-    borderColor: '#CDD8CC',
-    borderRadius: 8,
-    borderWidth: 1,
-    justifyContent: 'center',
-    marginRight: 6,
-    minHeight: 40,
-    paddingHorizontal: 10,
-  },
-  editButtonText: {
-    color: '#35563F',
-    fontSize: 13,
-    fontWeight: '700',
   },
   savedBanner: {
     backgroundColor: '#DCE9DB',
@@ -577,4 +588,18 @@ function formatAvailableTimeForAccessibility(minutes: number): string {
   if (hours === 0) return `${remainingMinutes} minutos`;
   if (remainingMinutes === 0) return `${hours} horas`;
   return `${hours} horas y ${remainingMinutes} minutos`;
+}
+
+function getUserDisplayName(metadata: Record<string, unknown>): string {
+  const fullName = metadata.full_name;
+  if (typeof fullName === 'string' && fullName.trim()) return fullName.trim();
+
+  const name = metadata.name;
+  return typeof name === 'string' ? name.trim() : '';
+}
+
+function getProfileInitial(displayName: string, email: string): string {
+  return (displayName.trim() || email.trim() || 'P')
+    .charAt(0)
+    .toLocaleUpperCase('es-MX');
 }
