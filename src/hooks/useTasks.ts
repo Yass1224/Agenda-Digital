@@ -102,91 +102,99 @@ export function useTasks(userId: string) {
     const requestedDuration = Number.parseInt(duration, 10);
     const durationMinutes = requestedDuration > 0 ? requestedDuration : 30;
     const reqId = createRequestId('task_add');
+    const id = tasks.reduce(
+      (nextId, task) => Math.max(nextId, task.id + 1),
+      Date.now(),
+    );
 
-    setTasks((currentTasks) => {
-      const id = currentTasks.reduce(
-        (nextId, task) => Math.max(nextId, task.id + 1),
-        Date.now(),
-      );
-      logEvent({
-        level: 'info',
-        msg: 'tarea_creada',
-        requestId: reqId,
-        data: {
-          userId,
-          taskId: id,
-          durationMinutes,
-          usedDefaultDuration: !(requestedDuration > 0),
-        },
-      });
-      return [
-        ...currentTasks,
-        {
-          id,
-          title: trimmedTitle,
-          durationMinutes,
-          completed: false,
-          status: 'pending',
-        },
-      ];
+    logEvent({
+      level: 'info',
+      msg: 'tarea_creada',
+      requestId: reqId,
+      data: {
+        userId,
+        taskId: id,
+        durationMinutes,
+        usedDefaultDuration: !(requestedDuration > 0),
+      },
     });
+
+    setTasks((currentTasks) => [
+      ...currentTasks,
+      {
+        id,
+        title: trimmedTitle,
+        durationMinutes,
+        completed: false,
+        status: 'pending',
+      },
+    ]);
   }
 
   function moveTaskToToday(taskId: number) {
     const reqId = createRequestId('task_move_today');
+    logEvent({
+      level: 'info',
+      msg: 'tarea_movida_a_hoy',
+      requestId: reqId,
+      data: { userId, taskId, scheduledDate: todayDate },
+    });
+
     setTasks((currentTasks) =>
-      currentTasks.map((task) => {
-        if (task.id !== taskId) return task;
-        logEvent({
-          level: 'info',
-          msg: 'tarea_movida_a_hoy',
-          requestId: reqId,
-          data: { userId, taskId, scheduledDate: todayDate },
-        });
-        return {
-          ...task,
-          scheduledDate: todayDate,
-          status: task.completed ? 'completed' : (task.status ?? 'pending'),
-        };
-      }),
+      currentTasks.map((task) =>
+        task.id === taskId
+          ? {
+              ...task,
+              scheduledDate: todayDate,
+              status: task.completed ? 'completed' : (task.status ?? 'pending'),
+            }
+          : task,
+      ),
     );
   }
 
   function returnTaskToPending(taskId: number) {
     const reqId = createRequestId('task_return_pending');
+    logEvent({
+      level: 'info',
+      msg: 'tarea_devuelta_a_pendientes',
+      requestId: reqId,
+      data: { userId, taskId },
+    });
+
     setTasks((currentTasks) =>
-      currentTasks.map((task) => {
-        if (task.id !== taskId) return task;
-        logEvent({
-          level: 'info',
-          msg: 'tarea_devuelta_a_pendientes',
-          requestId: reqId,
-          data: { userId, taskId },
-        });
-        return {
-          ...task,
-          scheduledDate: undefined,
-          startTime: undefined,
-          endTime: undefined,
-          status: 'pending',
-          startedAt: undefined,
-        };
-      }),
+      currentTasks.map((task) =>
+        task.id === taskId
+          ? {
+              ...task,
+              scheduledDate: undefined,
+              startTime: undefined,
+              endTime: undefined,
+              status: 'pending',
+              startedAt: undefined,
+            }
+          : task,
+      ),
     );
   }
 
   function toggleTaskCompleted(taskId: number) {
     const reqId = createRequestId('task_toggle_completed');
+    const targetTask = tasks.find((task) => task.id === taskId);
+    if (targetTask) {
+      const nextCompleted = !targetTask.completed;
+      logEvent({
+        level: 'info',
+        msg: nextCompleted ? 'tarea_completada' : 'tarea_reabierta',
+        requestId: reqId,
+        data: { userId, taskId, completed: nextCompleted },
+      });
+    }
+
     setTasks((currentTasks) =>
       currentTasks.map((task) => {
         if (task.id !== taskId) return task;
         const nextCompleted = !task.completed;
-        logEvent({
-          level: 'info',
-          msg: nextCompleted ? 'tarea_completada' : 'tarea_reabierta',
-          requestId: reqId,
-          data: { userId, taskId, completed: nextCompleted },
-        });
         return {
           ...task,
           completed: nextCompleted,
@@ -200,27 +208,36 @@ export function useTasks(userId: string) {
   const startTaskCountdown = useCallback((taskId: number) => {
     const startedAt = new Date().toISOString();
     const reqId = createRequestId('task_start');
+    logEvent({
+      level: 'info',
+      msg: 'tarea_iniciada',
+      requestId: reqId,
+      data: { userId, taskId, startedAt },
+    });
+
     setTasks((currentTasks) =>
-      currentTasks.map((task) => {
-        if (task.id !== taskId) return task;
-        logEvent({
-          level: 'info',
-          msg: 'tarea_iniciada',
-          requestId: reqId,
-          data: { userId, taskId, startedAt: task.startedAt ?? startedAt },
-        });
-        return {
-          ...task,
-          completed: false,
-          status: 'in_progress',
-          startedAt: task.startedAt ?? startedAt,
-        };
-      }),
+      currentTasks.map((task) =>
+        task.id === taskId
+          ? {
+              ...task,
+              completed: false,
+              status: 'in_progress',
+              startedAt: task.startedAt ?? startedAt,
+            }
+          : task,
+      ),
     );
   }, [userId]);
 
   const postponeTask = useCallback((taskId: number, snoozeMinutes = 10) => {
     const reqId = createRequestId('task_postpone');
+    logEvent({
+      level: 'info',
+      msg: 'tarea_pospuesta',
+      requestId: reqId,
+      data: { userId, taskId, snoozeMinutes },
+    });
+
     setTasks((currentTasks) =>
       currentTasks.map((task) => {
         if (task.id !== taskId) return task;
@@ -230,12 +247,6 @@ export function useTasks(userId: string) {
         const nextEndTime = task.endTime
           ? addMinutesToTimeString(task.endTime, snoozeMinutes)
           : task.endTime;
-        logEvent({
-          level: 'info',
-          msg: 'tarea_pospuesta',
-          requestId: reqId,
-          data: { userId, taskId, snoozeMinutes, nextStartTime, nextEndTime },
-        });
         return {
           ...task,
           completed: false,

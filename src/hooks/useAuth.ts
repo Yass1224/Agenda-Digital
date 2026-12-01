@@ -48,13 +48,15 @@ export function useAuth() {
         return measureAsync({
           msg: 'auth_sesion_obtenida',
           requestId: reqId,
-          run: () => supabase.auth.getSession(),
+          run: async () => {
+            const result = await supabase.auth.getSession();
+            if (result.error) throw result.error;
+            return result.data.session;
+          },
         });
       })
-      .then((result) => {
-        if (!result) return;
-        if (result.error) throw result.error;
-        if (isActive) setSession(result.data.session);
+      .then((currentSession) => {
+        if (isActive) setSession(currentSession ?? null);
       })
       .catch((error: unknown) => {
         if (isActive) setAuthError(getErrorMessage(error));
@@ -71,13 +73,18 @@ export function useAuth() {
 
   async function signIn(email: string, password: string) {
     const reqId = createRequestId('auth_signin');
-    const { error } = await measureAsync({
+    await measureAsync({
       msg: 'auth_inicio_sesion',
       requestId: reqId,
       data: { email: maskEmail(email) },
-      run: () => getSupabaseClient().auth.signInWithPassword({ email, password }),
+      run: async () => {
+        const { error } = await getSupabaseClient().auth.signInWithPassword({
+          email,
+          password,
+        });
+        if (error) throw error;
+      },
     });
-    if (error) throw error;
   }
 
   async function signUp(name: string, email: string, password: string) {
@@ -134,13 +141,15 @@ export function useAuth() {
 
   async function signOut() {
     const reqId = createRequestId('auth_signout');
-    const { error } = await measureAsync({
+    await measureAsync({
       msg: 'auth_cierre_sesion',
       requestId: reqId,
       data: { userId: session?.user?.id },
-      run: () => getSupabaseClient().auth.signOut(),
+      run: async () => {
+        const { error } = await getSupabaseClient().auth.signOut();
+        if (error) throw error;
+      },
     });
-    if (error) throw error;
   }
 
   return {
